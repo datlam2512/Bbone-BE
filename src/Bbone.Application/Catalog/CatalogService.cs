@@ -1,0 +1,200 @@
+using Bbone.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bbone.Application;
+
+public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationOperations operations)
+{
+    public Task<Paged<Clinic>> ClinicsAsync(string? search, PageRequest page, CancellationToken cancellationToken)
+    {
+        var q = database.Clinics.AsNoTracking().Where(clinic => clinic.Active);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(clinic => clinic.Name.ToLower().Contains(s) || clinic.Address.ToLower().Contains(s));
+        }
+
+        return q.OrderBy(clinic => clinic.Name).ThenBy(clinic => clinic.Id).PageAsync(page, cancellationToken);
+    }
+
+    public async Task<object> ClinicAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var c = Guard.Found(await database.Clinics.AsNoTracking().SingleOrDefaultAsync(clinic => clinic.Id == id && clinic.Active, cancellationToken));
+        var services = await database.ClinicServices.AsNoTracking().Where(clinicService => clinicService.ClinicId == id && clinicService.Active).ToListAsync(cancellationToken);
+        return new
+        {
+            clinic = c,
+            services
+        };
+    }
+
+    public Task<Paged<Product>> ProductsAsync(
+        string? search,
+        string? category,
+        string? brand,
+        long? min,
+        long? max,
+        string? sort,
+        PageRequest page,
+        CancellationToken cancellationToken
+    )
+    {
+        var q = database.Products.AsNoTracking().Where(product => product.Active && product.Published);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(product => product.Name.ToLower().Contains(s) || product.Sku.ToLower().Contains(s));
+        }
+
+        if (category != null)
+        {
+            q = q.Where(product => product.Category == category);
+        }
+
+        if (brand != null)
+        {
+            q = q.Where(product => product.Brand == brand);
+        }
+
+        if (min != null)
+        {
+            q = q.Where(product => product.Price >= min);
+        }
+
+        if (max != null)
+        {
+            q = q.Where(product => product.Price <= max);
+        }
+
+        q = sort switch
+        {
+            "price-asc" => q.OrderBy(product => product.Price).ThenBy(product => product.Id),
+            "price-desc" => q.OrderByDescending(product => product.Price).ThenBy(product => product.Id),
+            _ => q.OrderByDescending(product => product.CreatedAt).ThenBy(product => product.Id)
+        };
+        return q.PageAsync(page, cancellationToken);
+    }
+
+    public async Task<Product> ProductAsync(Guid id, CancellationToken cancellationToken) => Guard.Found(await database.Products.AsNoTracking().SingleOrDefaultAsync(product => product.Id == id && product.Active && product.Published, cancellationToken));
+
+    public async Task<Clinic> SaveClinicAsync(Guid? id, ClinicInput request, CancellationToken cancellationToken)
+    {
+        var clinic = id.HasValue ? Guard.Found(await database.Clinics.FindAsync([id.Value], cancellationToken)) : new Clinic();
+        if (id.HasValue)
+        {
+            Guard.Version(clinic, request.Version ?? Guid.Empty);
+        }
+
+        Guard.Against(request.Latitude is < -90 or > 90 || request.Longitude is < -180 or > 180, "INVALID_COORDINATES", "Tọa độ không hợp lệ.");
+        clinic.Name = Guard.Text(request.Name, "Tên cơ sở");
+        clinic.Address = Guard.Text(request.Address, "Địa chỉ", 500);
+        clinic.Phone = Guard.Text(request.Phone, "Điện thoại", 30);
+        clinic.Latitude = request.Latitude;
+        clinic.Longitude = request.Longitude;
+        clinic.Active = request.Active;
+        if (!id.HasValue)
+        {
+            database.Clinics.Add(clinic);
+        }
+
+        operations.RecordAudit(id.HasValue ? "ClinicUpdated" : "ClinicCreated", clinic);
+        await database.SaveChangesAsync(cancellationToken);
+        return clinic;
+    }
+
+    public async Task<ClinicService> SaveServiceAsync(Guid? id, ServiceInput request, CancellationToken cancellationToken)
+    {
+        await actor.RequireClinicAsync(request.ClinicId, cancellationToken);
+        Guard.Found(await database.Clinics.FindAsync([request.ClinicId], cancellationToken));
+        var clinicService = id.HasValue ? Guard.Found(await database.ClinicServices.FindAsync([id.Value], cancellationToken)) : new ClinicService
+        {
+            ClinicId = request.ClinicId
+        };
+        Guard.Against(clinicService.ClinicId != request.ClinicId, "IMMUTABLE_CLINIC", "Không được chuyển dịch vụ sang cơ sở khác.");
+        if (id.HasValue)
+        {
+            Guard.Version(clinicService, request.Version ?? Guid.Empty);
+        }
+
+        Guard.Money(request.Price);
+        Guard.Against(request.DurationMinutes < 5 || request.DurationMinutes > 480, "INVALID_DURATION", "Thời lượng không hợp lệ.");
+        clinicService.Name = Guard.Text(request.Name, "Tên dịch vụ");
+        clinicService.Price = request.Price;
+        clinicService.DurationMinutes = request.DurationMinutes;
+        clinicService.Active = request.Active;
+        if (!id.HasValue)
+        {
+            database.ClinicServices.Add(clinicService);
+        }
+
+        operations.RecordAudit("ServiceSaved", clinicService);
+        await database.SaveChangesAsync(cancellationToken);
+        return clinicService;
+    }
+
+    public async Task<Product> SaveProductAsync(Guid? id, ProductInput request, CancellationToken cancellationToken)
+    {
+        var product = id.HasValue ? Guard.Found(await database.Products.FindAsync([id.Value], cancellationToken)) : new Product();
+        if (id.HasValue)
+        {
+            Guard.Version(product, request.Version ?? Guid.Empty);
+        }
+
+        Guard.Money(request.Price);
+        product.Sku = Guard.Text(request.Sku, "SKU", 80).ToUpperInvariant();
+        product.Name = Guard.Text(request.Name, "Tên sản phẩm");
+        product.Category = Guard.Text(request.Category, "Danh mục", 80);
+        product.Brand = Guard.Text(request.Brand, "Thương hiệu", 80);
+        product.Description = Guard.Text(request.Description, "Mô tả", 20000, false);
+        product.ImageUrl = Guard.Text(request.ImageUrl, "URL ảnh", 1000, false);
+        Guard.Against(
+            product.ImageUrl != ""
+            && (!Uri.TryCreate(product.ImageUrl, UriKind.Absolute, out var url) || url.Scheme != "https"),
+            "INVALID_URL",
+            "Ảnh phải dùng URL HTTPS."
+        );
+        product.Price = request.Price;
+        product.Active = request.Active;
+        product.Published = request.Published;
+        Guard.Against(product.Published && product.Description.Length == 0, "INCOMPLETE_PRODUCT", "Thiếu nội dung sản phẩm.");
+        if (!id.HasValue)
+        {
+            database.Products.Add(product);
+        }
+
+        operations.RecordAudit("ProductSaved", product);
+        await database.SaveChangesAsync(cancellationToken);
+        return product;
+    }
+
+    public Task<Product> AdjustStockAsync(Guid id, int delta, string reason, Guid version, string key, CancellationToken cancellationToken) => operations.ExecuteOnceAsync(
+        "stock-adjust",
+        key,
+        new
+        {
+            id,
+            delta,
+            reason,
+            version
+        },
+        async () =>
+        {
+            var product = Guard.Found(await database.Products.FindAsync([id], cancellationToken));
+            Guard.Version(product, version);
+            Guard.Against(delta == 0 || Math.Abs((long)delta) > 1_000_000, "INVALID_QUANTITY", "Số lượng điều chỉnh không hợp lệ.");
+            var total = checked(product.OnHand + delta);
+            Guard.Against(total < 0 || total < product.Reserved, "INSUFFICIENT_STOCK", "Tồn mới không đủ cho phần đang giữ.", 409);
+            product.OnHand = total;
+            database.StockMovements.Add(new StockMovement
+                {
+                    ProductId = id,
+                    ActorId = actor.UserId,
+                    Quantity = delta,
+                    Reason = Guard.Text(reason, "Lý do", 1000)
+                });
+            operations.RecordAudit("StockAdjusted", product, reason);
+            return product;
+        },
+        cancellationToken
+    );
+}

@@ -1,0 +1,16 @@
+namespace Bbone.Application;
+
+public sealed record ClinicInput(string Name, string Address, string Phone, double Latitude, double Longitude, bool Active, Guid? Version);
+public sealed record ServiceInput(Guid ClinicId, string Name, long Price, int DurationMinutes, bool Active, Guid? Version);
+public sealed record ProductInput(
+    string Sku,
+    string Name,
+    string Category,
+    string Brand,
+    string Description,
+    string ImageUrl,
+    long Price,
+    bool Published,
+    bool Active,
+    Guid? Version
+);

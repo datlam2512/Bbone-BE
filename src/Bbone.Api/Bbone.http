@@ -1,0 +1,81 @@
+@base = http://localhost:5080/api/v1
+@token = REPLACE_WITH_ACCESS_TOKEN
+@version = REPLACE_WITH_ENTITY_VERSION
+@id = REPLACE_WITH_ID
+
+### Liveness
+GET http://localhost:5080/health/live
+
+### OpenAPI (Development only)
+GET http://localhost:5080/openapi/v1.json
+
+### Login (provision local admin with Bootstrap environment variables)
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD","totpCode":null}
+
+### Profile
+GET {{base}}/me/
+Authorization: Bearer {{token}}
+
+### Browse products
+GET {{base}}/products?page=1&size=20&sort=price-asc
+
+### Set cart item. For updates include version from current cart item.
+PUT {{base}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"productId":"{{id}}","quantity":1,"version":null}
+
+### Quote
+GET {{base}}/cart/quote
+Authorization: Bearer {{token}}
+
+### Checkout: replace acceptedTotal with quote total
+POST {{base}}/orders/
+Authorization: Bearer {{token}}
+Idempotency-Key: checkout-unique-001
+Content-Type: application/json
+
+{"recipient":"Người nhận","phone":"0900000000","address":"Địa chỉ giao nhận","method":"COD","coupon":null,"acceptedTotal":130000}
+
+### Admin shipments
+GET {{base}}/admin/shipments?page=1&size=20&status=DeliveryFailed
+Authorization: Bearer {{token}}
+
+### Delivery transition: current version is mandatory
+POST {{base}}/admin/shipments/{{id}}/status
+Authorization: Bearer {{token}}
+Idempotency-Key: delivery-event-unique-001
+Content-Type: application/json
+
+{"version":"{{version}}","status":"Ready","reason":"","evidenceReference":"","occurredAt":"2026-11-08T00:00:00Z","eta":null}
+
+### VietQR demo: online order, acceptedTotal must equal quote
+POST {{base}}/orders/
+Authorization: Bearer {{token}}
+Idempotency-Key: vietqr-order-001
+Content-Type: application/json
+
+{"recipient":"Demo","phone":"0900000000","address":"Demo address","method":"VietQR","coupon":null,"acceptedTotal":130000}
+
+### Create QR intent for order ID
+POST {{base}}/orders/{{id}}/payments
+Authorization: Bearer {{token}}
+Idempotency-Key: vietqr-intent-001
+Content-Type: application/json
+
+{}
+
+### QR SVG for PAYMENT ID, no real bank transfer
+GET {{base}}/simulation/payments/{{id}}/qr.svg
+Authorization: Bearer {{token}}
+
+### Simulate payment success for PAYMENT ID (Development only)
+POST {{base}}/simulation/payments/{{id}}/settle
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"success":true}

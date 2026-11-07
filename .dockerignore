@@ -1,0 +1,12 @@
+**/bin
+**/obj
+.packages
+.cache
+.dotnet-home
+.tools
+.data
+**/.data
+**/*.db
+.env
+.git
+TestResults

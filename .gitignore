@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+.packages/
+.dotnet-home/
+TestResults/
+*.db
+*.db-shm
+*.db-wal
+.env
+**/appsettings.Local.json
+*.user
+artifacts/
+
+.cache/
+.tools/
+**/.data/
