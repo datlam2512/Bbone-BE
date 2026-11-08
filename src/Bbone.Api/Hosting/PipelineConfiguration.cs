@@ -56,6 +56,7 @@ public static class PipelineConfiguration
         app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
         app.MapHealthChecks("/health/ready");
         app.MapBbone();
+        if (app.Configuration["Delivery:Mode"] == "Simulation") app.MapDeliverySimulation();
         app.MapReports();
         if (app.Configuration["Payments:Mode"] == "VietQrSimulation")
         {
@@ -63,3 +64,4 @@ public static class PipelineConfiguration
         }
     }
 }
+

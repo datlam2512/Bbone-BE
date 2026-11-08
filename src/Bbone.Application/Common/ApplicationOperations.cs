@@ -10,10 +10,12 @@ public sealed class ApplicationOperations(IBboneDb database, IActor actor, ISecr
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public void RecordAudit(string action, Entity entity, string reason = "")
+    public void RecordAudit(string action, Entity entity, string reason = "", object? before = null, object? after = null)
     {
         database.AuditEvents.Add(new AuditEvent
             {
+                BeforeJson = before == null ? "{}" : JsonSerializer.Serialize(before, JsonOptions),
+                AfterJson = after == null ? "{}" : JsonSerializer.Serialize(after, JsonOptions),
                 ActorId = actor.UserId == Guid.Empty ? null : actor.UserId,
                 Action = action,
                 EntityId = entity.Id,
@@ -95,3 +97,4 @@ public sealed class ApplicationOperations(IBboneDb database, IActor actor, ISecr
         return result;
     }
 }
+

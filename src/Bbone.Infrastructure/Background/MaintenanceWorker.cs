@@ -55,7 +55,7 @@ public sealed class MaintenanceWorker(IServiceScopeFactory scopes, TimeProvider 
                 h.Released = true;
             }
 
-            foreach (var o in await db.Orders.Where(x => x.Status == OrderStatus.PendingPayment && x.ExpiresAt <= now).Take(100).ToListAsync(cancellationToken))
+            foreach (var o in await db.Orders.Where(x => x.Status == OrderStatus.PendingPayment && x.ExpiresAt <= now).OrderBy(x => x.ExpiresAt).ThenBy(x => x.Id).Take(100).ToListAsync(cancellationToken))
             {
                 await CommerceService.ReleaseInventoryAsync(db, o, cancellationToken);
                 o.Status = OrderStatus.Cancelled;
@@ -65,16 +65,20 @@ public sealed class MaintenanceWorker(IServiceScopeFactory scopes, TimeProvider 
                 }
             }
 
-            var upcoming = await db.Appointments.Where(x => x.Status == AppointmentStatus.Confirmed && x.StartsAt > now && x.StartsAt <= now.AddHours(24)).Take(100)
+            var upcoming = await db.Appointments.Where(x => x.Status == AppointmentStatus.Confirmed && x.StartsAt > now && x.StartsAt <= now.AddHours(24) && x.LastReminderStartsAt != x.StartsAt).OrderBy(x => x.StartsAt).ThenBy(x => x.Id).Take(100)
                 .ToListAsync(cancellationToken);
             foreach (var appointment in upcoming)
             {
                 var eventKey = "reminder:" + appointment.Id + ":" + appointment.StartsAt.Ticks;
                 if (!await db.Notifications.AnyAsync(x => x.EventKey == eventKey, cancellationToken))
                 {
+                    appointment.LastReminderStartsAt = appointment.StartsAt;
                     appointment.UpdatedAt = now;
+                    var reminderId = Guid.NewGuid();
+                    db.OutboxMessages.Add(new OutboxMessage { Kind = "Notification", Payload = System.Text.Json.JsonSerializer.Serialize(new { notificationId = reminderId, userId = appointment.UserId, appointmentId = appointment.Id, appointmentStartsAt = appointment.StartsAt }) });
                     db.Notifications.Add(new Notification
                         {
+                            Id = reminderId,
                             UserId = appointment.UserId,
                             EventKey = eventKey,
                             Title = "Bạn có lịch khám trong 24 giờ tới",
@@ -87,6 +91,14 @@ public sealed class MaintenanceWorker(IServiceScopeFactory scopes, TimeProvider 
             await tx.CommitAsync(cancellationToken);
         }
 
+        foreach (var revision in await db.ArticleRevisions.Where(x => x.Status == "Approved" && x.PublishAt <= now)
+            .OrderBy(x => x.PublishAt).Take(50).ToListAsync(cancellationToken))
+        {
+            await PublishingService.ApplyAsync(db, revision, cancellationToken);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+
+        await ScheduledPriceService.ApplyDueAsync(db, now, cancellationToken);
         var jobs = await db.OutboxMessages.Where(x => (x.Status == "Pending" && (x.NextAttemptAt == null || x.NextAttemptAt <= now))
             || (x.Status == "Processing" && x.UpdatedAt < now.AddMinutes(-5)))
             .OrderBy(x => x.CreatedAt)
@@ -153,3 +165,6 @@ public sealed class MaintenanceWorker(IServiceScopeFactory scopes, TimeProvider 
         }
     }
 }
+
+
+

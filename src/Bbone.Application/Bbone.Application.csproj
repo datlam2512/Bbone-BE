@@ -1,1 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Bbone.Domain/Bbone.Domain.csproj"/><PackageReference Include="Microsoft.EntityFrameworkCore.Relational"/></ItemGroup><ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Bbone.Domain/Bbone.Domain.csproj"/><PackageReference Include="Microsoft.EntityFrameworkCore.Relational"/></ItemGroup><ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/></ItemGroup><ItemGroup>
+  <!-- Legacy aggregate files duplicate the module-based implementation. -->
+  <Compile Remove="CommerceService.cs;Common.cs;DeliveryService.cs;IdentityService.cs" />
+</ItemGroup>
+</Project>
+

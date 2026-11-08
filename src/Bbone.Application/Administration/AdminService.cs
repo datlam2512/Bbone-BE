@@ -41,6 +41,10 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
             );
         }
 
+        Guard.Against(request.ClinicIds.Length > 100, "TOO_MANY_CLINICS", "Tối đa 100 cơ sở mỗi tài khoản.");
+        var before = new { user.Role, user.Active, user.CanExport,
+            Clinics = await database.ClinicGrants.Where(x => x.UserId == id).Select(x => x.ClinicId).ToArrayAsync(cancellationToken),
+            Roles = await database.UserRoles.Where(x => x.UserId == id).Select(x => x.Role).ToArrayAsync(cancellationToken) };
         var clinics = request.ClinicIds.Distinct().ToArray();
         Guard.Against(
             await database.Clinics.CountAsync(clinic => clinics.Contains(clinic.Id), cancellationToken) != clinics.Length,
@@ -77,7 +81,7 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
             session.RevokedAt = timeProvider.GetUtcNow().UtcDateTime;
         }
 
-        operations.RecordAudit("UserAccessChanged", user);
+        operations.RecordAudit("UserAccessChanged", user, before: before, after: new { user.Role, user.Active, user.CanExport, Clinics = clinics, Roles = additional });
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return IdentityService.View(user);
@@ -257,3 +261,4 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
         return r;
     }
 }
+

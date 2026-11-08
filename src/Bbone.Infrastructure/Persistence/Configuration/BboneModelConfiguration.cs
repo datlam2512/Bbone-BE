@@ -15,5 +15,7 @@ internal static partial class BboneModelConfiguration
         ConfigureDelivery(modelBuilder);
         ConfigureCare(modelBuilder);
         ConfigureOperations(modelBuilder);
+        ConfigureExtensions(modelBuilder);
     }
 }
+

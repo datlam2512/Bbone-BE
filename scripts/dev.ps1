@@ -2,6 +2,8 @@ param([string]$AdminEmail, [switch]$SeedDemo)
 $ErrorActionPreference = 'Stop'
 $repoPath = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoPath
+Write-Host 'Starting BBONE backend...' -ForegroundColor Cyan
+Write-Host 'Swagger: http://localhost:5080/swagger'
 $env:DOTNET_CLI_HOME = Join-Path $repoPath '.dotnet-home'
 $env:MSBuildEnableWorkloadResolver = 'false'
 $env:NUGET_PACKAGES = Join-Path $repoPath '.packages'
@@ -28,4 +30,5 @@ try {
     dotnet run --no-build --project src/Bbone.Api --launch-profile Bbone.Api
 }
 finally { Remove-Item Env:Bootstrap__Password -ErrorAction SilentlyContinue; Remove-Item Env:Bootstrap__SeedDemoData -ErrorAction SilentlyContinue }
+
 

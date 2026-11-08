@@ -2,6 +2,8 @@ namespace Bbone.Domain;
 
 public sealed class Product : Entity
 {
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public int? SellableQuantity { get; set; }
     public string Sku { get; set; } = "";
     public string Name { get; set; } = "";
     public string Category { get; set; } = "";
@@ -14,3 +16,4 @@ public sealed class Product : Entity
     public bool Published { get; set; }
     public bool Active { get; set; } = true;
 }
+

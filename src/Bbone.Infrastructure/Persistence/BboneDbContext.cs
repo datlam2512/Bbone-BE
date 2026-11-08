@@ -9,6 +9,10 @@ namespace Bbone.Infrastructure.Persistence;
 
 public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : DbContext(options), IBboneDb
 {
+    public DbSet<ChannelDelivery> ChannelDeliveries => Set<ChannelDelivery>();
+    public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+    public DbSet<ExternalChallenge> ExternalChallenges => Set<ExternalChallenge>();
+    public DbSet<PrivateAttachment> PrivateAttachments => Set<PrivateAttachment>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Session> Sessions => Set<Session>();
@@ -17,6 +21,7 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<Address> Addresses => Set<Address>();
     public DbSet<DataRequest> DataRequests => Set<DataRequest>();
+    public DbSet<ClinicProfile> ClinicProfiles => Set<ClinicProfile>();
     public DbSet<Clinic> Clinics => Set<Clinic>();
     public DbSet<ClinicService> ClinicServices => Set<ClinicService>();
     public DbSet<Slot> Slots => Set<Slot>();
@@ -46,6 +51,23 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<BusinessSetting> BusinessSettings => Set<BusinessSetting>();
 
+    public DbSet<ClinicClosure> ClinicClosures => Set<ClinicClosure>();
+    public DbSet<WorkingSchedule> WorkingSchedules => Set<WorkingSchedule>();
+    public DbSet<HomeSection> HomeSections => Set<HomeSection>();
+    public DbSet<MobilePolicy> MobilePolicies => Set<MobilePolicy>();
+    public DbSet<DeviceRegistration> DeviceRegistrations => Set<DeviceRegistration>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+    public DbSet<ReturnLine> ReturnLines => Set<ReturnLine>();
+    public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
+    public DbSet<ContactChange> ContactChanges => Set<ContactChange>();
+    public DbSet<SelfReportedHealth> SelfReportedHealthRecords => Set<SelfReportedHealth>();
+    public DbSet<StockBatch> StockBatches => Set<StockBatch>();
+    public DbSet<BatchAllocation> BatchAllocations => Set<BatchAllocation>();
+
+    public DbSet<Medication> Medications => Set<Medication>();
+    public DbSet<Prescription> Prescriptions => Set<Prescription>();
+    public DbSet<PrescriptionRevocation> PrescriptionRevocations => Set<PrescriptionRevocation>();
     protected override void OnModelCreating(ModelBuilder m)
     {
         BboneModelConfiguration.Configure(m);
@@ -57,6 +79,9 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     {
         foreach (var e in ChangeTracker.Entries<Entity>().Where(x => x.State == EntityState.Modified))
         {
+            if (e.Entity is Prescription && e.OriginalValues.GetValue<DateTime?>(nameof(Prescription.SignedAt)) != null)
+                throw new BusinessException("SIGNED_IMMUTABLE", "Đơn thuốc đã ký không được ghi đè.", 409);
+
             if (e.Entity is AuditEvent)
             {
                 throw new BusinessException("AUDIT_IMMUTABLE", "Nhật ký không được sửa.", 409);
@@ -74,3 +99,9 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
         return base.SaveChangesAsync(cancellationToken);
     }
 }
+
+
+
+
+
+

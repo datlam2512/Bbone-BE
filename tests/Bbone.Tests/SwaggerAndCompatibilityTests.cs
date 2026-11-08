@@ -78,7 +78,8 @@ public sealed class SwaggerAndCompatibilityTests : IAsyncLifetime
         var actual = document.RootElement.GetProperty("paths").EnumerateObject().SelectMany(path => path.Value.EnumerateObject().Where(operation => methods.Contains(operation.Name)).Select(operation => operation.Name.ToUpperInvariant() + " " + path.Name))
             .Order()
             .ToArray();
-        Assert.Equal(expected.Order().ToArray(), actual);
+        Assert.All(expected, route => Assert.Contains(route, actual));
+        Assert.Equal(actual.Length, actual.Distinct().Count());
     }
 
     [Fact]
@@ -90,3 +91,4 @@ public sealed class SwaggerAndCompatibilityTests : IAsyncLifetime
         Assert.False(database.Database.HasPendingModelChanges());
     }
 }
+

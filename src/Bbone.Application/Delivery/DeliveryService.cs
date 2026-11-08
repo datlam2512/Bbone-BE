@@ -48,6 +48,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
                     {
                         var product = Guard.Found(await database.Products.FindAsync([line.ProductId], cancellationToken));
                         Guard.Against(!product.Active || product.OnHand - product.Reserved < line.Quantity, "INSUFFICIENT_STOCK", "Không đủ hàng để giao lại.", 409);
+                        await StockBatchService.ReserveAsync(database, product.Id, order.Id, line.Quantity, Now, cancellationToken);
                         product.Reserved += line.Quantity;
                     }
 
@@ -306,6 +307,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
             foreach (var l in await database.OrderLines.Where(x => x.OrderId == order.Id).OrderBy(x => x.ProductId).ToListAsync(cancellationToken))
             {
                 var product = Guard.Found(await database.Products.FindAsync([l.ProductId], cancellationToken));
+                Guard.Against(!product.Active, "PRODUCT_SUSPENDED", "Sản phẩm đang dừng bán/thu hồi; không xuất kho.", 409);
                 Guard.Against(product.Reserved < l.Quantity || product.OnHand < l.Quantity, "INVENTORY_CONFLICT", "Tồn kho không khớp.", 409);
                 product.Reserved -= l.Quantity;
                 product.OnHand -= l.Quantity;
@@ -319,6 +321,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
                     });
             }
 
+            await StockBatchService.FinalizeAsync(database, order.Id, true, cancellationToken);
             order.InventoryCommitted = true;
             order.Status = OrderStatus.Shipped;
         }
@@ -408,6 +411,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
             Guard.Text(evidence, "Biên bản kiểm hàng", 500);
             if (restock)
             {
+                await StockBatchService.RestoreAsync(database, shipment.OrderId, cancellationToken);
                 foreach (var l in await database.OrderLines.Where(x => x.OrderId == shipment.OrderId).OrderBy(x => x.ProductId).ToListAsync(cancellationToken))
                 {
                     var product = Guard.Found(await database.Products.FindAsync([l.ProductId], cancellationToken));
@@ -431,3 +435,5 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
         cancellationToken
     );
 }
+
+

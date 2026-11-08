@@ -39,17 +39,45 @@ public static class ServiceRegistration
 
     private static void RegisterApplicationServices(IServiceCollection services)
     {
+        services.AddScoped<BusinessPolicyService>();
+        services.AddScoped<ReportingService>();
+        services.AddScoped<StaffWorkService>();
+        services.AddScoped<SchedulingService>();
+        services.AddScoped<DiscoveryService>();
+        services.AddScoped<ReturnsService>();
+        services.AddScoped<StockBatchService>();
+        services.AddScoped<PrivateAttachmentService>();
+        services.AddScoped<AccountSecurityService>();
+        services.AddScoped<NotificationSettingsService>();
+        services.AddScoped<PublishingService>();
+        services.AddScoped<AnonymousScreeningService>();
         services.AddScoped<ApplicationOperations>();
         services.AddScoped<HomeOverviewQueries>();
         services.AddScoped<PatientDirectoryQueries>();
         services.AddScoped<AdminReadQueries>();
+        services.AddScoped<StaffInvitationService>();
+        services.AddScoped<ExternalLoginService>();
         services.AddScoped<IdentityService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<ClinicProfileService>();
+        services.AddScoped<ManualRefundService>();
+        services.AddScoped<ScheduledPriceService>();
+        services.AddScoped<ScreeningRecommendationsService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<BookingService>();
         services.AddScoped<CommerceService>();
         services.AddScoped<DeliveryService>();
+        services.AddScoped<PrescriptionService>();
         services.AddScoped<CareService>();
         services.AddScoped<AdminService>();
     }
 }
+
+
+
+
+
+
+
+
+

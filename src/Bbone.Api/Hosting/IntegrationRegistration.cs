@@ -8,6 +8,17 @@ public static class IntegrationRegistration
 {
     public static void AddIntegrationServices(this WebApplicationBuilder builder)
     {
+        builder.Services.Configure<ExternalIdentityOptions>(builder.Configuration.GetSection("ExternalIdentity"));
+        builder.Services.AddSingleton<IExternalIdentityVerifier, ExternalIdentityVerifier>();
+        builder.Services.Configure<PrescriptionSigningOptions>(builder.Configuration.GetSection("PrescriptionSigning"));
+        builder.Services.AddScoped<IPrescriptionSigner, CertificatePrescriptionSigner>();
+        builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection("ClamAv"));
+        builder.Services.Configure<FileStorageOptions>(o => o.Root = Path.Combine(builder.Environment.ContentRootPath, ".data", "private-evidence"));
+        builder.Services.AddScoped<IFileScanner, ClamAvScanner>();
+        builder.Services.AddScoped<IPrivateFileStore, PrivateFileStore>();
+        var deliveryMode = builder.Configuration["Delivery:Mode"] ?? "Manual";
+        if (deliveryMode == "Simulation" && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+            throw new InvalidOperationException("Delivery simulation must never run in Production.");
         var paymentMode = builder.Configuration["Payments:Mode"] ?? "Disabled";
         if (paymentMode == "VietQrSimulation")
         {
@@ -28,10 +39,19 @@ public static class IntegrationRegistration
         }
 
         builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
-        builder.Services.AddScoped<IMessageTransport, SmtpMessageTransport>();
+        builder.Services.AddScoped<SmtpMessageTransport>();
+        builder.Services.Configure<NotificationBridgeOptions>(builder.Configuration.GetSection("NotificationBridge"));
+        builder.Services.AddHttpClient("notifications", client => client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddScoped<IMessageTransport, TransactionalMessageDispatcher>();
         if (!builder.Environment.IsEnvironment("Testing"))
         {
             builder.Services.AddHostedService<MaintenanceWorker>();
         }
     }
 }
+
+
+
+
+

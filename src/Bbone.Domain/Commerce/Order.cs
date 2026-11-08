@@ -2,6 +2,7 @@ namespace Bbone.Domain;
 
 public sealed class Order : Entity
 {
+    public DateTime? CompletedAt { get; set; }
     public string Code { get; set; } = "";
     public Guid UserId { get; set; }
     public string Recipient { get; set; } = "";
@@ -20,3 +21,4 @@ public sealed class Order : Entity
     public Guid? CouponId { get; set; }
     public string PolicyVersion { get; set; } = "commerce-v1";
 }
+

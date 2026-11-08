@@ -57,9 +57,11 @@ public sealed class QueryEfficiencyTests : IAsyncLifetime
         fixture.Counter.Start();
         var quote = await client.GetAsync("/api/v1/cart/quote");
         Assert.Equal(HttpStatusCode.OK, quote.StatusCode);
-        // One auth read, one cart read, and one product batch, independent of product count.
-        Assert.Equal(3, fixture.Counter.Queries.Count);
+        // One auth read, one cart read, one product batch, one lot availability read and one runtime-policy read, independent of product count.
+        Assert.Equal(5, fixture.Counter.Queries.Count);
         using var body = System.Text.Json.JsonDocument.Parse(await quote.Content.ReadAsStringAsync());
         Assert.Equal(330000, body.RootElement.GetProperty("total").GetInt64());
     }
 }
+
+

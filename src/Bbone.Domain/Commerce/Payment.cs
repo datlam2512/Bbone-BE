@@ -2,6 +2,7 @@ namespace Bbone.Domain;
 
 public sealed class Payment : Entity
 {
+    public DateTime? PaidAt { get; set; }
     public bool IsSimulation { get; set; }
     public Guid OrderId { get; set; }
     public string ProviderReference { get; set; } = "";
@@ -11,3 +12,4 @@ public sealed class Payment : Entity
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
     public string CheckoutUrl { get; set; } = "";
 }
+

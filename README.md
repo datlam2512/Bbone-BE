@@ -11,13 +11,13 @@ Backend C# cho SRS BBONE 2.0 v1.1, gồm API khách hàng, phòng khám và qu�
 
 ## Chạy local trong VS Code
 
-Yêu cầu SDK được ghim trong `global.json`, PowerShell và quyền tải NuGet.
+Yêu cầu SDK được ghim trong `global.json`, PostgreSQL đang chạy và quyền tải NuGet. Chạy `.\dev.cmd` trong terminal hoặc nhấp đúp `dev.cmd` ở thư mục gốc. File này gọi PowerShell trực tiếp, tránh mở `.ps1` bằng Notepad. Nếu cần tạo admin và dữ liệu demo lần đầu, dùng:
 
 ```powershell
-./scripts/dev.ps1 -AdminEmail 'YOUR_EMAIL' -SeedDemo
+.\dev.cmd -AdminEmail 'YOUR_EMAIL' -SeedDemo
 ```
 
-Script hỏi mật khẩu quản trị ban đầu, tối thiểu 16 ký tự, không ghi mật khẩu vào file. Chỉ tạo tài khoản bootstrap khi database hoàn toàn chưa có user; không tạo mật khẩu mặc định. `-SeedDemo` tùy chọn tạo catalog, cơ sở, slot và các tài khoản `customer@bbone.example`, `doctor@bbone.example`, `receptionist@bbone.example`, `clinicmanager@bbone.example`, `commerce@bbone.example`, `finance@bbone.example`, `editor@bbone.example`, `reviewer@bbone.example`; tất cả dùng mật khẩu bạn nhập cho lần seed demo. Chỉ seed khi chưa có cơ sở, chỉ Development, không tạo dữ liệu y khoa hoặc chuyển tiền thật. Bỏ cờ này để database nghiệp vụ trống. Local dùng SQLite và tắt yêu cầu MFA nội bộ để thiết lập lần đầu. Với database có user, dùng quản trị hiện có; không tự reset tài khoản.
+Script hỏi mật khẩu quản trị ban đầu, tối thiểu 16 ký tự, không ghi mật khẩu vào file. Chỉ tạo tài khoản bootstrap khi database hoàn toàn chưa có user; không tạo mật khẩu mặc định. `-SeedDemo` tùy chọn tạo catalog, cơ sở, slot và các tài khoản `customer@bbone.example`, `doctor@bbone.example`, `receptionist@bbone.example`, `clinicmanager@bbone.example`, `commerce@bbone.example`, `finance@bbone.example`, `editor@bbone.example`, `reviewer@bbone.example`; tất cả dùng mật khẩu bạn nhập cho lần seed demo. Chỉ seed khi chưa có cơ sở, chỉ Development, không tạo dữ liệu y khoa hoặc chuyển tiền thật. Bỏ cờ này để database nghiệp vụ trống. Local dùng PostgreSQL và tắt yêu cầu MFA nội bộ để thiết lập lần đầu. Với database có user, dùng quản trị hiện có; không tự reset tài khoản.
 
 - API: `http://localhost:5080/api/v1`.
 - VietQR demo: checkout với `method: "VietQR"`, tạo payment, lấy `checkoutUrl` bằng bearer token để xem QR rồi POST `{"success":true}` hoặc `{"success":false}` đến `/simulation/payments/{paymentId}/settle`. Ví dụ đầy đủ ở `Bbone.http`.
@@ -80,3 +80,9 @@ Test PostgreSQL áp dụng migration thật, tạo và xóa database riêng tên
 Đọc `docs/OPERATIONS.md` và coverage. Chốt D01–D11, hoàn thiện các phần partial, kiểm security và tải, cấu hình backup/restore và đối soát thực tế. Chỉ số hiệu năng/SLA trong SRS là mục tiêu, chưa được chứng minh bằng build/test nghiệp vụ này.
 
 Local PostgreSQL: xem docs/POSTGRESQL-LOCAL.md. scripts/dev.ps1 tự áp dụng migration trước khi chạy API.
+
+
+## Mở rộng SRS
+
+Phạm vi, cấu hình tích hợp và các điều kiện chưa nghiệm thu: [SRS-IMPLEMENTATION-STATUS](docs/SRS-IMPLEMENTATION-STATUS.md). Backup local bằng .\backup.cmd. Có 58 bảng và 6 migration; không tự tạo tài khoản/mật khẩu mặc định.
+

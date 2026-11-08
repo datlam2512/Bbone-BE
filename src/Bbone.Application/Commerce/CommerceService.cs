@@ -10,7 +10,7 @@ public sealed class CommerceService(
     IActor actor,
     ApplicationOperations operations,
     TimeProvider timeProvider,
-    IOptions<BusinessOptions> options,
+    BusinessPolicyService policies,
     IExternalPayments provider
 )
 {
@@ -140,7 +140,7 @@ public sealed class CommerceService(
         var lines = await LoadCartLinesAsync(cancellationToken);
         var subtotal = lines.Sum(line => checked(line.Product.Price * line.CartItem.Quantity));
         var discount = await Discount(coupon, subtotal, false, cancellationToken);
-        return new(subtotal, discount, options.Value.ShippingFee, checked(subtotal - discount + options.Value.ShippingFee));
+        return new(subtotal, discount, (await policies.GetAsync(cancellationToken)).ShippingFee, checked(subtotal - discount + (await policies.GetAsync(cancellationToken)).ShippingFee));
     }
 
     /// <summary>Load products in one batch, retaining tracking for stock reservations during checkout.</summary>
@@ -151,12 +151,15 @@ public sealed class CommerceService(
         Guard.Against(items.Count == 0, "EMPTY_CART", "Giỏ hàng đang trống.");
         var productIds = items.Select(item => item.ProductId).ToArray();
         var products = await database.Products.Where(product => productIds.Contains(product.Id)).ToDictionaryAsync(product => product.Id, cancellationToken);
+        var batchAvailability = await StockBatchService.AvailabilityAsync(database, productIds, Now, cancellationToken);
         var lines = new List<(CartItem CartItem, Product Product)>(items.Count);
         foreach (var cartItem in items)
         {
             products.TryGetValue(cartItem.ProductId, out var product);
             product = Guard.Found(product);
             Guard.Quantity(cartItem.Quantity);
+            Guard.Against(batchAvailability.TryGetValue(product.Id, out var sellable) && cartItem.Quantity > sellable,
+                "INSUFFICIENT_VALID_BATCH_STOCK", "Không đủ tồn còn hạn sử dụng.", 409);
             Guard.Against(
                 !product.Active || !product.Published || product.OnHand - product.Reserved < cartItem.Quantity,
                 "INSUFFICIENT_STOCK",
@@ -204,7 +207,7 @@ public sealed class CommerceService(
             var lines = await LoadCartLinesAsync(cancellationToken);
             var subtotal = lines.Sum(line => checked(line.Product.Price * line.CartItem.Quantity));
             var discount = await Discount(request.Coupon, subtotal, true, cancellationToken);
-            var total = checked(subtotal - discount + options.Value.ShippingFee);
+            var total = checked(subtotal - discount + (await policies.GetAsync(cancellationToken)).ShippingFee);
             Guard.Against(request.AcceptedTotal != total, "PRICE_CHANGED", "Báo giá đã thay đổi; vui lòng xác nhận lại.", 409);
             var order = new Order
             {
@@ -213,13 +216,14 @@ public sealed class CommerceService(
                 Recipient = Guard.Text(request.Recipient, "Người nhận", 100),
                 Phone = Guard.Text(request.Phone, "Điện thoại", 30),
                 Address = Guard.Text(request.Address, "Địa chỉ", 500),
+                PolicyVersion = (await policies.GetAsync(cancellationToken)).Version,
                 Method = request.Method,
                 Subtotal = subtotal,
                 Discount = discount,
-                ShippingFee = options.Value.ShippingFee,
+                ShippingFee = (await policies.GetAsync(cancellationToken)).ShippingFee,
                 Total = total,
                 Status = request.Method == "COD" ? OrderStatus.Confirmed : OrderStatus.PendingPayment,
-                ExpiresAt = request.Method == "COD" ? null : Now.AddMinutes(options.Value.PaymentMinutes)
+                ExpiresAt = request.Method == "COD" ? null : Now.AddMinutes((await policies.GetAsync(cancellationToken)).PaymentMinutes)
             };
             if (!string.IsNullOrWhiteSpace(request.Coupon))
             {
@@ -230,6 +234,7 @@ public sealed class CommerceService(
             database.Orders.Add(order);
             foreach (var (cartItem, product) in lines)
             {
+                await StockBatchService.ReserveAsync(database, product.Id, order.Id, cartItem.Quantity, Now, cancellationToken);
                 product.Reserved += cartItem.Quantity;
                 database.OrderLines.Add(new OrderLine
                     {
@@ -358,6 +363,7 @@ public sealed class CommerceService(
             product.Reserved -= l.Quantity;
         }
 
+        await StockBatchService.FinalizeAsync(database, order.Id, false, cancellationToken);
         order.InventoryReleased = true;
     }
 
@@ -372,6 +378,7 @@ public sealed class CommerceService(
             409
         );
         order.Status = OrderStatus.Completed;
+        order.CompletedAt = Now;
         operations.RecordAudit("OrderCompleted", order);
         await database.SaveChangesAsync(cancellationToken);
         return order;
@@ -464,6 +471,7 @@ public sealed class CommerceService(
             pay.Status = request.Status == "Paid" ? PaymentStatus.Paid : PaymentStatus.Failed;
             if (pay.Status == PaymentStatus.Paid)
             {
+                pay.PaidAt ??= Now;
                 order.PaymentStatus = PaymentStatus.Paid;
                 if (order.Status == OrderStatus.PendingPayment && order.ExpiresAt > Now && !order.InventoryReleased)
                 {
@@ -515,7 +523,8 @@ public sealed class CommerceService(
                 Amount = order.Total,
                 Provider = "COD",
                 ProviderReference = "COD-" + order.Id,
-                Status = PaymentStatus.Paid
+                Status = PaymentStatus.Paid,
+                PaidAt = Now
             });
         operations.RecordAudit("CodCollected", order, evidence);
         await database.SaveChangesAsync(cancellationToken);
@@ -624,6 +633,7 @@ public sealed class CommerceService(
             var pay = Guard.Found(await database.Payments.FindAsync([refund.PaymentId], cancellationToken));
             if (refund.Status == RefundStatus.Succeeded)
             {
+                refund.SucceededAt ??= Now;
                 var prior = await database.Refunds.Where(x => x.PaymentId == pay.Id && x.Status == RefundStatus.Succeeded && x.Id != refund.Id).SumAsync(refund => (long?)refund.Amount, cancellationToken) ?? 0;
                 Guard.Against(prior + refund.Amount > pay.Amount, "REFUND_LIMIT", "Vượt số tiền thu.", 409);
                 pay.Status = prior + refund.Amount == pay.Amount ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
@@ -638,3 +648,8 @@ public sealed class CommerceService(
         cancellationToken
     );
 }
+
+
+
+
+

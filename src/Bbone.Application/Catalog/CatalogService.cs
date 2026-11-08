@@ -28,7 +28,7 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         };
     }
 
-    public Task<Paged<Product>> ProductsAsync(
+    public async Task<Paged<Product>> ProductsAsync(
         string? search,
         string? category,
         string? brand,
@@ -72,10 +72,20 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
             "price-desc" => q.OrderByDescending(product => product.Price).ThenBy(product => product.Id),
             _ => q.OrderByDescending(product => product.CreatedAt).ThenBy(product => product.Id)
         };
-        return q.PageAsync(page, cancellationToken);
+        var result = await q.PageAsync(page, cancellationToken);
+        if (result.Items.Count == 0) return result;
+        var availability = await StockBatchService.AvailabilityAsync(database, result.Items.Select(x => x.Id).ToArray(), DateTime.UtcNow, cancellationToken);
+        foreach (var product in result.Items) product.SellableQuantity = availability.TryGetValue(product.Id, out var stock) ? stock : product.OnHand - product.Reserved;
+        return result;
     }
 
-    public async Task<Product> ProductAsync(Guid id, CancellationToken cancellationToken) => Guard.Found(await database.Products.AsNoTracking().SingleOrDefaultAsync(product => product.Id == id && product.Active && product.Published, cancellationToken));
+    public async Task<Product> ProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var product = Guard.Found(await database.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Active && x.Published, cancellationToken));
+        var availability = await StockBatchService.AvailabilityAsync(database, [id], DateTime.UtcNow, cancellationToken);
+        product.SellableQuantity = availability.TryGetValue(id, out var stock) ? stock : product.OnHand - product.Reserved;
+        return product;
+    }
 
     public async Task<Clinic> SaveClinicAsync(Guid? id, ClinicInput request, CancellationToken cancellationToken)
     {
@@ -91,6 +101,9 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         clinic.Phone = Guard.Text(request.Phone, "Điện thoại", 30);
         clinic.Latitude = request.Latitude;
         clinic.Longitude = request.Longitude;
+        Guard.Against(!request.Active && await database.Appointments.AnyAsync(x => x.ClinicId == clinic.Id &&
+            (x.Status == AppointmentStatus.Confirmed || x.Status == AppointmentStatus.CheckedIn || x.Status == AppointmentStatus.InProgress), cancellationToken),
+            "AFFECTED_APPOINTMENTS", "Cần xử lý lịch bị ảnh hưởng qua đóng ca trước khi ngừng cơ sở.", 409);
         clinic.Active = request.Active;
         if (!id.HasValue)
         {
@@ -182,6 +195,7 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
             var product = Guard.Found(await database.Products.FindAsync([id], cancellationToken));
             Guard.Version(product, version);
             Guard.Against(delta == 0 || Math.Abs((long)delta) > 1_000_000, "INVALID_QUANTITY", "Số lượng điều chỉnh không hợp lệ.");
+            Guard.Against(await database.StockBatches.AnyAsync(x => x.ProductId == id, cancellationToken), "BATCH_TRACKED", "Sản phẩm theo lô phải điều chỉnh qua lô.", 409);
             var total = checked(product.OnHand + delta);
             Guard.Against(total < 0 || total < product.Reserved, "INSUFFICIENT_STOCK", "Tồn mới không đủ cho phần đang giữ.", 409);
             product.OnHand = total;
@@ -198,3 +212,6 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         cancellationToken
     );
 }
+
+
+

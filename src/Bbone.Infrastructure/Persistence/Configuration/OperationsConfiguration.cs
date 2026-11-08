@@ -39,8 +39,11 @@ internal static partial class BboneModelConfiguration
             }).IsUnique();
         modelBuilder.Entity<IdempotencyRecord>().Property(x => x.ResponseJson).HasMaxLength(300000);
         modelBuilder.Entity<IdempotencyRecord>().Property(x => x.Key).HasMaxLength(128);
+        modelBuilder.Entity<AuditEvent>().Property(x => x.BeforeJson).HasMaxLength(30000);
+        modelBuilder.Entity<AuditEvent>().Property(x => x.AfterJson).HasMaxLength(30000);
         modelBuilder.Entity<BusinessSetting>().HasIndex(x => x.Key).IsUnique();
         modelBuilder.Entity<Favorite>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Notification>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+

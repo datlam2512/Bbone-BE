@@ -105,7 +105,7 @@ Ghi outbox cùng giao dịch giúp không mất sự kiện sau commit. Worker x
 
 Phiên có vai trò chính dùng một query join user/session khi xác thực, thay cho hai query riêng. Nếu cần kiểm role phụ, vẫn có query membership bổ sung. Query xác thực chỉ chọn role/MFA/export/context; không tải hash mật khẩu hoặc secret MFA. GET hồ sơ chọn đúng các trường trả về.
 
-Giỏ hàng tải các sản phẩm trong một batch, giữ tracking để checkout vẫn cập nhật tồn và concurrency version đúng. Không còn một query tìm sản phẩm cho từng dòng giỏ. Test báo giá ba sản phẩm đo ba query tổng cộng: xác thực, giỏ và batch sản phẩm.
+Giỏ hàng tải các sản phẩm trong một batch, giữ tracking để checkout vẫn cập nhật tồn và concurrency version đúng. Không còn một query tìm sản phẩm cho từng dòng giỏ. Test báo giá ba sản phẩm hiện đo năm query tổng cộng: xác thực, giỏ, batch sản phẩm, tồn lô và policy; số lượt đọc không tăng theo số SKU.
 
 Phân trang đếm tổng trước; nếu rỗng thì không chạy tiếp câu truy vấn lấy page. Test QueryEfficiency dùng DbCommandInterceptor để đo số query thực tế, không suy ra hiệu năng chỉ từ số dòng code.
 
@@ -118,3 +118,12 @@ Phân trang đếm tổng trước; nếu rỗng thì không chạy tiếp câu 
 Các test mới cho việc dọn code kiểm tra: UI và asset Swagger, metadata Bearer/idempotency, docs đóng ở Production, 118 route/method giữ nguyên, mô hình không cần migration, replay bản idempotency cũ và số query của các đường đọc chính.
 
 Khi gặp lỗi, lấy `correlationId` trong Problem Details và tìm log tương ứng. 401 là phiên/xác thực; 403 là quyền; 409 là xung đột hoặc trạng thái nghiệp vụ. Không bỏ kiểm tra bảo mật để “sửa nhanh” test. Với lỗi tích hợp, kiểm tra hàng đợi và runbook `OPERATIONS.md`.
+
+## Các module mở rộng SRS
+
+Xem SRS-IMPLEMENTATION-STATUS.md và SRS-COVERAGE.md để tìm endpoint/service, điều kiện cấu hình và giới hạn nghiệm thu. Các file aggregate cũ ở gốc Domain/Application được loại khỏi Compile; sửa các file trong thư mục module. TestIntegrationAdapters chỉ nằm trong project test, không được đăng ký qua cấu hình ứng dụng.
+
+Quote hiện dùng năm lượt đọc cố định cho giỏ không có coupon: xác thực, cart, batch products, tồn lô và policy. Số query không tăng theo số SKU.
+
+Kết quả lịch sử 43/53 test ở các tài liệu cũ là các đợt trước. Kết quả hiện tại xem SRS-VERIFICATION.md; kiểm thử mới không thay thế UAT hay chứng nhận y khoa.
+

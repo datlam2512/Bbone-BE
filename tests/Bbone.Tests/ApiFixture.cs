@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Bbone.Tests;
 
-public sealed class ApiFixture(bool simulation = false, bool screening = false, bool recordCommands = false) : WebApplicationFactory<Program>
+public sealed class ApiFixture(bool simulation = false, bool screening = false, bool recordCommands = false, bool extendedIntegrations = false) : WebApplicationFactory<Program>
 {
     public QueryCounter Counter { get; } = new();
 
@@ -28,6 +28,19 @@ public sealed class ApiFixture(bool simulation = false, bool screening = false, 
             builder.ConfigureServices(services => services.AddDbContext<BboneDbContext>(options => options.AddInterceptors(Counter)));
         }
 
+        if (extendedIntegrations)
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IExternalIdentityVerifier>();
+                services.AddSingleton<IExternalIdentityVerifier, TestExternalIdentityVerifier>();
+                services.RemoveAll<IPrescriptionSigner>();
+                services.AddSingleton<IPrescriptionSigner, TestPrescriptionSigner>();
+                services.RemoveAll<IFileScanner>();
+                services.AddSingleton<IFileScanner, TestFileScanner>();
+                services.Configure<Bbone.Infrastructure.Integrations.FileStorageOptions>(o => o.Root = Path.Combine(directory, "private-files"));
+            });
+        }
         builder.UseEnvironment("Testing");
         var cs = postgres == null ? "Data Source=" + Path.Combine(directory, "test.db") + ";Foreign Keys=True;Default Timeout=10" : new Npgsql.NpgsqlConnectionStringBuilder(postgres)
         {
@@ -35,6 +48,8 @@ public sealed class ApiFixture(bool simulation = false, bool screening = false, 
         }.ConnectionString;
         var settings = new Dictionary<string, string?>
         {
+            ["Delivery:Mode"] = "Simulation",
+            ["Business:PrescriptionsEnabled"] = extendedIntegrations ? "true" : "false",
             ["Business:ScreeningEnabled"] = screening ? "true" : "false",
             ["Payments:Mode"] = simulation ? "VietQrSimulation" : "Disabled",
             ["Database:Provider"] = postgres == null ? "Sqlite" : "Postgres",
@@ -197,3 +212,4 @@ public sealed class ApiFixture(bool simulation = false, bool screening = false, 
         }
     }
 }
+

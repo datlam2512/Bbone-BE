@@ -6,6 +6,10 @@ namespace Bbone.Application;
 
 public interface IBboneDb
 {
+    DbSet<ChannelDelivery> ChannelDeliveries { get; }
+    DbSet<ExternalIdentity> ExternalIdentities { get; }
+    DbSet<ExternalChallenge> ExternalChallenges { get; }
+    DbSet<PrivateAttachment> PrivateAttachments { get; }
     DbSet<User> Users { get; }
 
     DbSet<UserRole> UserRoles { get; }
@@ -22,6 +26,7 @@ public interface IBboneDb
 
     DbSet<DataRequest> DataRequests { get; }
 
+    DbSet<ClinicProfile> ClinicProfiles { get; }
     DbSet<Clinic> Clinics { get; }
 
     DbSet<ClinicService> ClinicServices { get; }
@@ -78,7 +83,30 @@ public interface IBboneDb
 
     DbSet<BusinessSetting> BusinessSettings { get; }
 
+    DbSet<ClinicClosure> ClinicClosures { get; }
+    DbSet<WorkingSchedule> WorkingSchedules { get; }
+    DbSet<HomeSection> HomeSections { get; }
+    DbSet<MobilePolicy> MobilePolicies { get; }
+    DbSet<DeviceRegistration> DeviceRegistrations { get; }
+    DbSet<NotificationPreference> NotificationPreferences { get; }
+    DbSet<ReturnRequest> ReturnRequests { get; }
+    DbSet<ReturnLine> ReturnLines { get; }
+    DbSet<ArticleRevision> ArticleRevisions { get; }
+    DbSet<ContactChange> ContactChanges { get; }
+    DbSet<SelfReportedHealth> SelfReportedHealthRecords { get; }
+    DbSet<StockBatch> StockBatches { get; }
+    DbSet<BatchAllocation> BatchAllocations { get; }
+
+    DbSet<Medication> Medications { get; }
+    DbSet<Prescription> Prescriptions { get; }
+    DbSet<PrescriptionRevocation> PrescriptionRevocations { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
 }
+
+
+
+
+
+

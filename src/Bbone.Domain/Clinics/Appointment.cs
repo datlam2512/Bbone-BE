@@ -2,6 +2,7 @@ namespace Bbone.Domain;
 
 public sealed class Appointment : Entity
 {
+    public DateTime? LastReminderStartsAt { get; set; }
     public string Code { get; set; } = "";
     public Guid UserId { get; set; }
     public Guid ClinicId { get; set; }
@@ -20,3 +21,4 @@ public sealed class Appointment : Entity
     public string PolicyVersion { get; set; } = "booking-v1";
     public DateTime? CompletedAt { get; set; }
 }
+

@@ -1,1 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Entity classes live in module folders; keep the legacy aggregate out of compilation. -->
+    <Compile Remove="Entities.cs" />
+  </ItemGroup>
+</Project>

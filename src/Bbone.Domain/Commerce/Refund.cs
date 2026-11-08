@@ -2,6 +2,7 @@ namespace Bbone.Domain;
 
 public sealed class Refund : Entity
 {
+    public DateTime? SucceededAt { get; set; }
     public Guid PaymentId { get; set; }
     public Guid RequestedBy { get; set; }
     public Guid? ApprovedBy { get; set; }
@@ -10,3 +11,4 @@ public sealed class Refund : Entity
     public RefundStatus Status { get; set; } = RefundStatus.Requested;
     public string ProviderReference { get; set; } = "";
 }
+

@@ -145,14 +145,10 @@ public sealed class CareService(
 
     static void ValidateAnswers(ScreeningQuestion[] questions, Dictionary<string, string> answers)
     {
-        Guard.Against(
-            answers.Count != questions.Length
-            || questions.Any(q => !answers.TryGetValue(q.Id, out var v) || !q.Options.Contains(v)),
-            "INCOMPLETE_ANSWERS",
-            "Câu trả lời thiếu hoặc không thuộc lựa chọn."
-        );
+        var normalized = ScreeningEngine.Normalize(questions, answers);
+        answers.Clear();
+        foreach (var answer in normalized) answers.Add(answer.Key, answer.Value);
     }
-
     public async Task<ScreeningDefinition> PublishDefinitionAsync(Guid id, Guid version, CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
@@ -268,6 +264,7 @@ public sealed class CareService(
         );
         using var parsed = JsonDocument.Parse(request.PrescriptionJson);
         Guard.Against(parsed.RootElement.ValueKind != JsonValueKind.Array, "INVALID_PRESCRIPTION", "Đơn thuốc phải là danh sách.");
+        Guard.Against(parsed.RootElement.GetArrayLength() > 0, "STRUCTURED_PRESCRIPTION_REQUIRED", "Tạo đơn qua API kê đơn có danh mục và chữ ký.");
         if (request.AmendmentOf.HasValue)
         {
             var old = Guard.Found(await database.ClinicalRecords.FindAsync([request.AmendmentOf.Value], cancellationToken));
@@ -321,3 +318,5 @@ public sealed class CareService(
         return await q.OrderByDescending(encounter => encounter.CreatedAt).ThenBy(encounter => encounter.Id).PageAsync(pagination, cancellationToken);
     }
 }
+
+

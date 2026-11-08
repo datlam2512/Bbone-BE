@@ -9,7 +9,7 @@ public sealed class BookingService(
     IActor actor,
     ApplicationOperations operations,
     TimeProvider timeProvider,
-    IOptions<BusinessOptions> config
+    BusinessPolicyService policies
 )
 {
     DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
@@ -38,6 +38,7 @@ public sealed class BookingService(
             "Bác sĩ chưa được phân công tại cơ sở."
         );
         var end = request.StartsAt.AddMinutes(service.DurationMinutes);
+        Guard.Against(await database.ClinicClosures.AnyAsync(x => x.ClinicId == service.ClinicId && x.StartsAt < end && x.EndsAt > request.StartsAt, cancellationToken), "CLINIC_CLOSED", "Cơ sở đóng trong khung giờ này.", 409);
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         // Mutate doctor version to serialize overlapping schedule creation across instances.
         doctor!.UpdatedAt = Now;
@@ -115,7 +116,7 @@ public sealed class BookingService(
             {
                 UserId = actor.UserId,
                 SlotId = slotId,
-                ExpiresAt = Now.AddMinutes(config.Value.HoldMinutes)
+                ExpiresAt = Now.AddMinutes((await policies.GetAsync(cancellationToken)).HoldMinutes)
             };
             database.BookingHolds.Add(hold);
             return hold;
@@ -152,6 +153,7 @@ public sealed class BookingService(
             );
             var a = new Appointment
             {
+                PolicyVersion = (await policies.GetAsync(cancellationToken)).Version,
                 Code = "BK-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
                 UserId = actor.UserId,
                 ClinicId = slot.ClinicId,
@@ -165,7 +167,7 @@ public sealed class BookingService(
                 ServiceName = service.Name,
                 ClinicAddress = clinic.Address,
                 Price = service.Price,
-                CancellationDeadline = slot.StartsAt.AddHours(-config.Value.CancellationCutoffHours)
+                CancellationDeadline = slot.StartsAt.AddHours(-(await policies.GetAsync(cancellationToken)).CancellationCutoffHours)
             };
             hold.Converted = true;
             database.Appointments.Add(a);
@@ -330,7 +332,7 @@ public sealed class BookingService(
             appointment.DoctorId = next.DoctorId;
             appointment.StartsAt = next.StartsAt;
             appointment.EndsAt = next.EndsAt;
-            appointment.CancellationDeadline = next.StartsAt.AddHours(-config.Value.CancellationCutoffHours);
+            appointment.CancellationDeadline = next.StartsAt.AddHours(-(await policies.GetAsync(cancellationToken)).CancellationCutoffHours);
             Event(appointment, "Rescheduled", Guard.Text(request.Reason, "Lý do", 1000));
             operations.NotifyUser(appointment.UserId, "Lịch khám đã đổi", "/appointments/" + id);
             return appointment;
@@ -387,3 +389,6 @@ public sealed class BookingService(
         return appointment;
     }
 }
+
+
+
