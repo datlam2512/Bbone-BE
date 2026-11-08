@@ -44,6 +44,8 @@ public static class PipelineConfiguration
                 await next();
             });
         app.UseCors();
+        // Only public catalogue media belongs in wwwroot; private evidence stays outside it.
+        app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -64,4 +66,5 @@ public static class PipelineConfiguration
         }
     }
 }
+
 

@@ -47,6 +47,7 @@ public sealed class CareService(
             Guard.Version(article, request.Version ?? Guid.Empty);
         }
 
+        article.CoverImageUrl = PublicMedia.ImageUrl(request.CoverImageUrl);
         article.Title = Guard.Text(request.Title, "Tiêu đề", 300);
         article.Slug = Guard.Text(request.Slug, "Slug", 200).ToLowerInvariant();
         Guard.Against(!System.Text.RegularExpressions.Regex.IsMatch(article.Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$"), "INVALID_SLUG", "Slug không hợp lệ.");
@@ -318,5 +319,6 @@ public sealed class CareService(
         return await q.OrderByDescending(encounter => encounter.CreatedAt).ThenBy(encounter => encounter.Id).PageAsync(pagination, cancellationToken);
     }
 }
+
 
 

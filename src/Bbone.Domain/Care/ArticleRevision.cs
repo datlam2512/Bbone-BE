@@ -6,6 +6,7 @@ public sealed class ArticleRevision : Entity
     public Guid ArticleId { get; set; }
     public Guid AuthorId { get; set; }
     public Guid? ApprovedBy { get; set; }
+    public string CoverImageUrl { get; set; } = "";
     public string Title { get; set; } = "";
     public string Content { get; set; } = "";
     public string ReferencesJson { get; set; } = "[]";
@@ -13,3 +14,4 @@ public sealed class ArticleRevision : Entity
     public string Status { get; set; } = "Draft";
     public Guid BaseVersion { get; set; }
 }
+

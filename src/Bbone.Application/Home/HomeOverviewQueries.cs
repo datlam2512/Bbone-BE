@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bbone.Application;
 
-public sealed record ArticlePreview(Guid Id, string Title, string Slug, string Category);
+public sealed record ArticlePreview(Guid Id, string Title, string Slug, string Category, string CoverImageUrl = "");
 public sealed record HomeOverview(IReadOnlyList<Clinic> Clinics, IReadOnlyList<Product> Products,
     IReadOnlyList<ArticlePreview> Articles, Appointment? NextAppointment, IReadOnlyList<HomeSection> Content);
 
@@ -24,7 +24,8 @@ public sealed class HomeOverviewQueries(IBboneDb database, IActor actor, TimePro
                 x.Status == AppointmentStatus.Confirmed && x.StartsAt > now).OrderBy(x => x.StartsAt).FirstOrDefaultAsync(cancellationToken);
         }
         return new(clinics.Items, products.Items,
-            articles.Items.Select(x => new ArticlePreview(x.Id, x.Title, x.Slug, x.Category)).ToArray(), next,
+            articles.Items.Select(x => new ArticlePreview(x.Id, x.Title, x.Slug, x.Category, x.CoverImageUrl)).ToArray(), next,
             await discovery.HomeContentAsync(false, cancellationToken));
     }
 }
+

@@ -21,7 +21,8 @@ public sealed class ScreeningRecommendationsService(IBboneDb database, IActor ac
             services = await database.ClinicServices.AsNoTracking().Where(x => serviceIds.Contains(x.Id) && x.Active &&
                 database.Clinics.Any(c => c.Id == x.ClinicId && c.Active)).ToListAsync(cancellationToken),
             articles = await database.Articles.AsNoTracking().Where(x => slugs.Contains(x.Slug) && x.Published)
-                .Select(x => new ArticlePreview(x.Id, x.Title, x.Slug, x.Category)).ToListAsync(cancellationToken)
+                .Select(x => new ArticlePreview(x.Id, x.Title, x.Slug, x.Category, x.CoverImageUrl)).ToListAsync(cancellationToken)
         };
     }
 }
+

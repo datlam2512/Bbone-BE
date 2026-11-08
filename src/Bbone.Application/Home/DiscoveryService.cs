@@ -123,8 +123,20 @@ public sealed class DiscoveryService(IBboneDb database, ApplicationOperations op
         };
         var all = results.ToList();
         var page = new PageRequest(request.Page ?? 1, request.Size ?? 20);
-        return new { total = all.Count, items = all.Skip(page.Offset).Take(page.Limit).ToArray(),
+        var pageItems = all.Skip(page.Offset).Take(page.Limit).ToArray();
+        var pageClinicIds = pageItems.Select(x => x.clinic.Id).ToArray();
+        var profiles = await database.ClinicProfiles.AsNoTracking().Where(x => pageClinicIds.Contains(x.ClinicId))
+            .Select(x => new { x.ClinicId, x.ImagesJson }).ToDictionaryAsync(x => x.ClinicId, x => x.ImagesJson, cancellationToken);
+        var items = pageItems.Select(x => new { x.clinic, x.distanceKm, x.rating, x.reviewCount,
+            images = profiles.TryGetValue(x.clinic.Id, out var json) ? ReadImages(json) : Array.Empty<string>() });
+        return new { total = all.Count, items,
             distanceMethod = "Khoảng cách đường chim bay (Haversine), không phải quãng đường lái xe" };
+    }
+
+    private static string[] ReadImages(string json)
+    {
+        try { return System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []; }
+        catch (System.Text.Json.JsonException) { return []; }
     }
 
     public static double DistanceKm(double lat1, double lon1, double lat2, double lon2)
@@ -135,3 +147,4 @@ public sealed class DiscoveryService(IBboneDb database, ApplicationOperations op
         return 6371 * 2 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
     }
 }
+

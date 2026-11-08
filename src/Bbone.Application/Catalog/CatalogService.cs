@@ -159,7 +159,7 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         product.Category = Guard.Text(request.Category, "Danh mục", 80);
         product.Brand = Guard.Text(request.Brand, "Thương hiệu", 80);
         product.Description = Guard.Text(request.Description, "Mô tả", 20000, false);
-        product.ImageUrl = Guard.Text(request.ImageUrl, "URL ảnh", 1000, false);
+        product.ImageUrl = PublicMedia.ImageUrl(request.ImageUrl);
         Guard.Against(
             product.ImageUrl != ""
             && (!Uri.TryCreate(product.ImageUrl, UriKind.Absolute, out var url) || url.Scheme != "https"),
@@ -212,6 +212,7 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         cancellationToken
     );
 }
+
 
 
 

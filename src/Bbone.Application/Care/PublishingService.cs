@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Bbone.Application;
 
 public sealed record ContentReference(string Title, string Url);
-public sealed record RevisionInput(Guid BaseVersion, string Title, string Content, ContentReference[] References);
+public sealed record RevisionInput(Guid BaseVersion, string Title, string Content, ContentReference[] References, string? CoverImageUrl = null);
 public sealed record ApproveRevisionRequest(Guid Version, DateTime? PublishAt);
 
 public sealed class PublishingService(IBboneDb database, IActor actor, ApplicationOperations operations, TimeProvider clock)
@@ -25,6 +25,7 @@ public sealed class PublishingService(IBboneDb database, IActor actor, Applicati
         var revision = new ArticleRevision
         {
             ArticleId = article.Id, AuthorId = actor.UserId, BaseVersion = article.Version,
+            CoverImageUrl = PublicMedia.ImageUrl(request.CoverImageUrl ?? article.CoverImageUrl),
             Title = Guard.Text(request.Title, "Tiêu đề", 300), Content = Guard.Text(request.Content, "Nội dung", 100000),
             ReferencesJson = JsonSerializer.Serialize(request.References)
         };
@@ -71,9 +72,11 @@ public sealed class PublishingService(IBboneDb database, IActor actor, Applicati
         foreach (var prior in await database.ArticleRevisions.Where(x => x.ArticleId == article.Id && x.Status == "Published").ToListAsync(cancellationToken))
             prior.Status = "Superseded";
         article.Title = revision.Title;
+        article.CoverImageUrl = revision.CoverImageUrl;
         article.Content = revision.Content;
         article.ApprovedBy = revision.ApprovedBy;
         article.Published = true;
         revision.Status = "Published";
     }
 }
+
