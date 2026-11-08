@@ -78,3 +78,5 @@ Test PostgreSQL áp dụng migration thật, tạo và xóa database riêng tên
 ## Trước production
 
 Đọc `docs/OPERATIONS.md` và coverage. Chốt D01–D11, hoàn thiện các phần partial, kiểm security và tải, cấu hình backup/restore và đối soát thực tế. Chỉ số hiệu năng/SLA trong SRS là mục tiêu, chưa được chứng minh bằng build/test nghiệp vụ này.
+
+Local PostgreSQL: xem docs/POSTGRESQL-LOCAL.md. scripts/dev.ps1 tự áp dụng migration trước khi chạy API.

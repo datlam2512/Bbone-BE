@@ -22,6 +22,10 @@ try {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     dotnet build src/Bbone.Api --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    # Apply existing migrations before serving requests against the local database.
+    dotnet run --no-build --project src/Bbone.Api --launch-profile Bbone.Api -- --Migrate=true
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     dotnet run --no-build --project src/Bbone.Api --launch-profile Bbone.Api
 }
 finally { Remove-Item Env:Bootstrap__Password -ErrorAction SilentlyContinue; Remove-Item Env:Bootstrap__SeedDemoData -ErrorAction SilentlyContinue }
+
