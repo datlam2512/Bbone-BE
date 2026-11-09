@@ -14,6 +14,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
         async () =>
         {
             var order = Guard.Found(await database.Orders.FindAsync([request.OrderId], cancellationToken));
+            Guard.Against(order.CancellationPending, "CANCELLATION_PENDING", "Cần giải quyết yêu cầu hủy trước khi tạo vận đơn.", 409);
             Guard.Against(
                 order.Status is not (OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped),
                 "ORDER_NOT_READY",

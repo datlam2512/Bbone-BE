@@ -284,6 +284,7 @@ public sealed class CommerceService(
             order = o,
             lines = await database.OrderLines.AsNoTracking().Where(x => x.OrderId == id).ToListAsync(cancellationToken),
             shipments = await database.Shipments.AsNoTracking().Where(shipment => shipment.OrderId == id).ToListAsync(cancellationToken),
+            refunds = await database.Refunds.AsNoTracking().Where(refund => database.Payments.Any(payment => payment.Id == refund.PaymentId && payment.OrderId == id)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken),
             payments = await database.Payments.AsNoTracking().Where(payment => payment.OrderId == id).Select(payment => new
                 {
                     payment.Id,
@@ -327,28 +328,66 @@ public sealed class CommerceService(
                 "Cần hủy vận đơn trước khi hủy đơn.",
                 409
             );
-            order.Status = OrderStatus.Cancelled;
-            await ReleaseInventoryAsync(database, order, cancellationToken);
-            operations.RecordAudit("OrderCancelled", order, reason);
-            operations.NotifyUser(order.UserId, "Đơn hàng đã hủy", "/orders/" + id);
-            if (order.PaymentStatus == PaymentStatus.Paid)
+            Guard.Against(order.CancellationPending, "CANCELLATION_PENDING", "Yêu cầu hủy đang chờ người bán duyệt.", 409);
+            order.CancellationReason = reason.Trim();
+            order.CancellationRequestedAt = Now;
+            order.CancellationDecisionReason = "";
+            order.CancellationReviewedBy = null;
+            // Unpaid online orders have no fulfillment commitment; paid/COD orders require seller review.
+            if (order.Status == OrderStatus.PendingPayment && order.PaymentStatus is PaymentStatus.Unpaid or PaymentStatus.Pending)
+                await FinalizeCancellationAsync(order, cancellationToken);
+            else
             {
-                database.OutboxMessages.Add(new OutboxMessage
-                    {
-                        Kind = "Reconciliation",
-                        Status = "NeedsReview",
-                        Payload = JsonSerializer.Serialize(new
-                            {
-                                orderId = id,
-                                reason = "CancelledPaidOrderRefundRequired"
-                            })
-                    });
+                order.CancellationPending = true;
+                operations.RecordAudit("OrderCancellationRequested", order, reason);
+                operations.NotifyUser(order.UserId, "Yêu cầu hủy đang chờ duyệt", "/tai-khoan/don-hang/" + id);
             }
 
             return order;
         },
         cancellationToken
     );
+
+    public Task<Order> DecideCancellationAsync(Guid id, CancellationDecision request, string key, CancellationToken cancellationToken) =>
+        operations.ExecuteOnceAsync("order-cancellation-decision", key, new { id, request }, async () =>
+        {
+            Guard.Against(!actor.Is(Roles.Admin, Roles.Commerce), "FORBIDDEN", "Cần quyền xử lý đơn hàng.", 403);
+            var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
+            Guard.Version(order, request.Version);
+            Guard.Against(!order.CancellationPending, "INVALID_TRANSITION", "Đơn không có yêu cầu hủy chờ duyệt.", 409);
+            Guard.Against(order.UserId == actor.UserId, "SEPARATION_OF_DUTIES", "Không tự duyệt yêu cầu hủy của mình.", 403);
+            order.CancellationDecisionReason = Guard.Text(request.Reason, "Lý do quyết định", 1000);
+            order.CancellationReviewedBy = actor.UserId;
+            if (request.Approve)
+            {
+                Guard.Against(order.Status is not (OrderStatus.Confirmed or OrderStatus.Processing), "INVALID_TRANSITION", "Đơn không còn có thể hủy.", 409);
+                Guard.Against(await database.Shipments.AnyAsync(x => x.OrderId == id && x.Status != ShipmentStatus.Cancelled, cancellationToken),
+                    "ACTIVE_SHIPMENT", "Cần hủy vận đơn trước khi duyệt hủy đơn.", 409);
+                await FinalizeCancellationAsync(order, cancellationToken);
+            }
+            order.CancellationPending = false;
+            operations.RecordAudit(request.Approve ? "OrderCancellationApproved" : "OrderCancellationRejected", order, request.Reason);
+            operations.NotifyUser(order.UserId, request.Approve ? "Người bán đã duyệt hủy đơn" : "Yêu cầu hủy bị từ chối", "/tai-khoan/don-hang/" + id);
+            return order;
+        }, cancellationToken);
+
+    private async Task FinalizeCancellationAsync(Order order, CancellationToken cancellationToken)
+    {
+        order.Status = OrderStatus.Cancelled;
+        order.CancellationPending = false;
+        await ReleaseInventoryAsync(database, order, cancellationToken);
+        // A cancellation does not imply money was returned. Finance approves the refund separately.
+        foreach (var payment in await database.Payments.Where(x => x.OrderId == order.Id &&
+            (x.Status == PaymentStatus.Paid || x.Status == PaymentStatus.PartiallyRefunded)).ToListAsync(cancellationToken))
+        {
+            var reserved = await database.Refunds.Where(x => x.PaymentId == payment.Id && x.Status != RefundStatus.Rejected && x.Status != RefundStatus.Failed)
+                .SumAsync(x => (long?)x.Amount, cancellationToken) ?? 0;
+            if (payment.Amount > reserved)
+                database.Refunds.Add(new Refund { PaymentId = payment.Id, RequestedBy = order.UserId,
+                    Amount = payment.Amount - reserved, Reason = "Hủy đơn: " + order.CancellationReason });
+        }
+        operations.RecordAudit("OrderCancelled", order, order.CancellationReason);
+    }
 
     public static async Task ReleaseInventoryAsync(IBboneDb database, Order order, CancellationToken cancellationToken)
     {
@@ -389,6 +428,7 @@ public sealed class CommerceService(
         var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
         Guard.Version(order, version);
         Guard.Against(order.Status != OrderStatus.Confirmed, "INVALID_TRANSITION", "Đơn chưa được xác nhận.", 409);
+        Guard.Against(order.CancellationPending, "CANCELLATION_PENDING", "Cần giải quyết yêu cầu hủy trước khi xử lý đơn.", 409);
         order.Status = OrderStatus.Processing;
         operations.RecordAudit("OrderProcessing", order);
         await database.SaveChangesAsync(cancellationToken);
@@ -406,7 +446,7 @@ public sealed class CommerceService(
             Access(order);
             Guard.Against(
                 order.Method is not ("Online" or "VietQR") || order.Status != OrderStatus.PendingPayment
-                || order.ExpiresAt <= Now,
+                || order.ExpiresAt <= Now || order.CancellationPending,
                 "PAYMENT_UNAVAILABLE",
                 "Đơn không thể thanh toán.",
                 409

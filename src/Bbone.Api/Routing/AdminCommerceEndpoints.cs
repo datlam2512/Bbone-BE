@@ -16,6 +16,12 @@ public static class AdminCommerceEndpoints
         )
             .RequireAuthorization(ApiPolicies.CommerceOrFinance);
 
+        admin.MapPost("/orders/{id:guid}/cancellation-decision",
+            (Guid id, CancellationDecision request, HttpContext httpContext, CommerceService service, CancellationToken cancellationToken) =>
+                service.DecideCancellationAsync(id, request, IdempotencyKey(httpContext), cancellationToken))
+            .RequireAuthorization(ApiPolicies.Commerce)
+            .WithMetadata(new RequiresIdempotencyKey());
+
         admin.MapPost(
             "/orders/{id:guid}/complete",
             (Guid id, VersionRequest request, CommerceService service, CancellationToken cancellationToken) => service.CompleteAsync(id, request.Version, cancellationToken)

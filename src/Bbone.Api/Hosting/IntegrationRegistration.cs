@@ -40,6 +40,12 @@ public static class IntegrationRegistration
 
         builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
         builder.Services.AddScoped<SmtpMessageTransport>();
+        builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+        builder.Services.Configure<ResendOptions>(builder.Configuration.GetSection("Resend"));
+        builder.Services.AddHttpClient<ResendEmailClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddScoped<ResendMessageTransport>();
+        builder.Services.AddScoped<EmailMessageTransport>();
         builder.Services.Configure<NotificationBridgeOptions>(builder.Configuration.GetSection("NotificationBridge"));
         builder.Services.AddHttpClient("notifications", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

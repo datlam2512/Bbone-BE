@@ -15,7 +15,7 @@ public sealed class NotificationBridgeOptions
     public string ApiKey { get; set; } = "";
 }
 
-public sealed class TransactionalMessageDispatcher(IBboneDb database, SmtpMessageTransport smtp,
+public sealed class TransactionalMessageDispatcher(IBboneDb database, EmailMessageTransport email,
     ISecretCipher cipher, ITokenIssuer tokens, IOptions<NotificationBridgeOptions> bridge, IHttpClientFactory clients) : IMessageTransport
 {
     public async Task SendAsync(OutboxMessage message, CancellationToken cancellationToken)
@@ -25,11 +25,11 @@ public sealed class TransactionalMessageDispatcher(IBboneDb database, SmtpMessag
             using var payload = JsonDocument.Parse(cipher.Unprotect(message.Payload));
             var change = Guard.Found(await database.ContactChanges.FindAsync([payload.RootElement.GetProperty("changeId").GetGuid()], cancellationToken));
             if (change.UsedAt != null || change.ExpiresAt <= DateTime.UtcNow) return;
-            if (change.Kind == "Email") { await smtp.SendAsync(message, cancellationToken); return; }
+            if (change.Kind == "Email") { await email.SendAsync(message, cancellationToken); return; }
             await SendBridgeAsync(message.Id, "sms", change.Value, "BBONE verification: " + payload.RootElement.GetProperty("token").GetString(), cancellationToken);
             return;
         }
-        if (message.Kind != "Notification") { await smtp.SendAsync(message, cancellationToken); return; }
+        if (message.Kind != "Notification") { await email.SendAsync(message, cancellationToken); return; }
         using var document = JsonDocument.Parse(message.Payload);
         if (document.RootElement.TryGetProperty("appointmentId", out var appointmentId))
         {
@@ -43,7 +43,7 @@ public sealed class TransactionalMessageDispatcher(IBboneDb database, SmtpMessag
         var preference = await database.NotificationPreferences.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
         if (preference == null) return; // Inbox remains the guaranteed channel; external channels are opt-in.
         if (preference.Email && user.Verified)
-            await DeliverOnceAsync(message.Id, "email", user.Email, () => smtp.SendAsync(message, cancellationToken), cancellationToken);
+            await DeliverOnceAsync(message.Id, "email", user.Email, () => email.SendAsync(message, cancellationToken), cancellationToken);
         if (preference.Sms && user.PhoneVerified && user.Phone.StartsWith('+'))
             await DeliverOnceAsync(message.Id, "sms", user.Phone,
                 () => SendBridgeAsync(message.Id, "sms", user.Phone, "Ban co cap nhat moi tren BBONE. Vui long mo ung dung.", cancellationToken), cancellationToken);
@@ -101,4 +101,5 @@ public sealed class TransactionalMessageDispatcher(IBboneDb database, SmtpMessag
         Guard.Against(!response.IsSuccessStatusCode, "CHANNEL_PROVIDER_FAILED", "Nhà cung cấp chưa xác nhận gửi tin.", 503);
     }
 }
+
 
