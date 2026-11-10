@@ -226,6 +226,31 @@ public sealed class IdentityService(
         return new(tokens.AccessToken(user, session), raw, session.ExpiresAt);
     }
 
+    // Browser refresh rotates the secret on the same session, so concurrent tabs keep valid access tokens.
+    public async Task<TokenPair> RefreshBrowserAsync(string raw, CancellationToken cancellationToken)
+    {
+        var hash = tokens.Hash(raw);
+        var session = await database.Sessions.SingleOrDefaultAsync(x => x.RefreshHash == hash, cancellationToken);
+        Guard.Against(session == null || session.RevokedAt != null || session.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime,
+            "INVALID_SESSION", "Phiên đăng nhập đã hết hạn.", 401);
+        var user = Guard.Found(await database.Users.FindAsync([session!.UserId], cancellationToken));
+        Guard.Against(!user.Active || !user.Verified, "INVALID_SESSION", "Phiên đăng nhập không còn hợp lệ.", 401);
+        var rawNext = tokens.RandomToken();
+        session.RefreshHash = tokens.Hash(rawNext);
+        await database.SaveChangesAsync(cancellationToken);
+        return new(tokens.AccessToken(user, session), rawNext, session.ExpiresAt);
+    }
+
+    public async Task LogoutBrowserAsync(string? raw, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(raw)) return;
+        var hash = tokens.Hash(raw);
+        var session = await database.Sessions.SingleOrDefaultAsync(x => x.RefreshHash == hash, cancellationToken);
+        if (session == null || session.RevokedAt != null) return;
+        session.RevokedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<TokenPair> RefreshAsync(string raw, CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);

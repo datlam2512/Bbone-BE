@@ -10,6 +10,13 @@ public static class BookingEndpoints
     {
         var b = api.MapGroup("/appointments").WithTags("Bookings").RequireAuthorization();
 
+        b.MapDelete("/holds/{id:guid}", async (Guid id, BookingService service, CancellationToken cancellationToken) =>
+        {
+            await service.ReleaseHoldAsync(id, cancellationToken);
+            return Results.NoContent();
+        });
+        b.MapGet("/{id:guid}/booking-context", (Guid id, BookingService service, CancellationToken cancellationToken) => service.BookingContextAsync(id, cancellationToken));
+
         b.MapPost(
             "/holds/{slotId:guid}",
             (Guid slotId, HttpContext httpContext, BookingService service, CancellationToken cancellationToken) => service.HoldAsync(slotId, IdempotencyKey(httpContext), cancellationToken)

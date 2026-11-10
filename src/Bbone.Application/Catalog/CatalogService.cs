@@ -110,6 +110,24 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
             database.Clinics.Add(clinic);
         }
 
+        if (request.ImageUrl != null)
+        {
+            var url = PublicMedia.ImageUrl(request.ImageUrl);
+            var profile = await database.ClinicProfiles.SingleOrDefaultAsync(x => x.ClinicId == clinic.Id, cancellationToken);
+            if (profile == null)
+            {
+                Guard.Against(request.ProfileVersion.HasValue, "VERSION_CONFLICT", "Hồ sơ cơ sở đã thay đổi, vui lòng tải lại.", 409);
+                profile = new ClinicProfile { ClinicId = clinic.Id };
+                database.ClinicProfiles.Add(profile);
+            }
+            else Guard.Version(profile, request.ProfileVersion ?? Guid.Empty);
+            var old = System.Text.Json.JsonSerializer.Deserialize<string[]>(profile.ImagesJson) ?? [];
+            // Replacing the cover preserves all other gallery images and profile text.
+            var gallery = old.Skip(1).Where(image => image != url).ToList();
+            if (url.Length > 0) gallery.Insert(0, url);
+            profile.ImagesJson = System.Text.Json.JsonSerializer.Serialize(gallery);
+            clinic.ImageUrl = url;
+        }
         operations.RecordAudit(id.HasValue ? "ClinicUpdated" : "ClinicCreated", clinic);
         await database.SaveChangesAsync(cancellationToken);
         return clinic;
@@ -160,12 +178,6 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         product.Brand = Guard.Text(request.Brand, "Thương hiệu", 80);
         product.Description = Guard.Text(request.Description, "Mô tả", 20000, false);
         product.ImageUrl = PublicMedia.ImageUrl(request.ImageUrl);
-        Guard.Against(
-            product.ImageUrl != ""
-            && (!Uri.TryCreate(product.ImageUrl, UriKind.Absolute, out var url) || url.Scheme != "https"),
-            "INVALID_URL",
-            "Ảnh phải dùng URL HTTPS."
-        );
         product.Price = request.Price;
         product.Active = request.Active;
         product.Published = request.Published;

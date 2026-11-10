@@ -14,6 +14,58 @@ public sealed class BookingService(
 {
     DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
+    public async Task<object> AvailabilityAsync(Guid serviceId, DateTime from, DateTime to, CancellationToken cancellationToken)
+    {
+        RequestDates.RequireUtc(from);
+        RequestDates.RequireUtc(to);
+        Guard.Against(to <= from || to - from > TimeSpan.FromDays(31), "INVALID_RANGE", "Khoảng ngày tối đa 31 ngày.");
+        var service = Guard.Found(await database.ClinicServices.AsNoTracking().SingleOrDefaultAsync(x => x.Id == serviceId && x.Active, cancellationToken));
+        Guard.Found(await database.Clinics.AsNoTracking().SingleOrDefaultAsync(x => x.Id == service.ClinicId && x.Active, cancellationToken));
+        // Vietnam has a fixed UTC+7 offset. Group in the displayed clinic timezone, not UTC dates.
+        return await database.Slots.AsNoTracking().Where(x => x.ServiceId == serviceId && x.Active && x.StartsAt > Now
+                && x.StartsAt >= from && x.StartsAt < to && x.Reserved < x.Capacity)
+            .GroupBy(x => x.StartsAt.AddHours(7).Date)
+            .Select(group => new { Date = group.Key, Available = group.Sum(x => x.Capacity - x.Reserved) })
+            .OrderBy(x => x.Date).ToListAsync(cancellationToken);
+    }
+
+    public async Task<Paged<Slot>> StaffSlotsAsync(Guid clinicId, DateTime from, DateTime to, PageRequest page, CancellationToken cancellationToken)
+    {
+        await actor.RequireClinicAsync(clinicId, cancellationToken);
+        RequestDates.RequireUtc(from);
+        RequestDates.RequireUtc(to);
+        Guard.Against(to <= from || to - from > TimeSpan.FromDays(31), "INVALID_RANGE", "Khoảng ngày tối đa 31 ngày.");
+        return await database.Slots.AsNoTracking().Where(x => x.ClinicId == clinicId && x.StartsAt >= from && x.StartsAt < to)
+            .OrderBy(x => x.StartsAt).ThenBy(x => x.Id).PageAsync(page, cancellationToken);
+    }
+
+    public async Task<object> DoctorsAsync(Guid clinicId, CancellationToken cancellationToken)
+    {
+        await actor.RequireClinicAsync(clinicId, cancellationToken);
+        return await (from user in database.Users.AsNoTracking()
+            join grant in database.ClinicGrants on user.Id equals grant.UserId
+            where grant.ClinicId == clinicId && user.Active && user.Role == Roles.Doctor
+            orderby user.Name select new { user.Id, user.Name }).ToListAsync(cancellationToken);
+    }
+
+    public async Task<object> BookingContextAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var appointment = Guard.Found(await database.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.UserId == actor.UserId, cancellationToken));
+        var slot = Guard.Found(await database.Slots.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointment.SlotId, cancellationToken));
+        return new { appointment, slot.ServiceId };
+    }
+
+    public async Task ReleaseHoldAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var hold = Guard.Found(await database.BookingHolds.SingleOrDefaultAsync(x => x.Id == id && x.UserId == actor.UserId, cancellationToken));
+        if (hold.Released || hold.Converted) return;
+        var slot = Guard.Found(await database.Slots.FindAsync([hold.SlotId], cancellationToken));
+        hold.Released = true;
+        slot.Reserved--;
+        operations.RecordAudit("BookingHoldReleased", hold);
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<Paged<Slot>> SlotsAsync(Guid service, DateTime from, DateTime to, PageRequest page, CancellationToken cancellationToken)
     {
         Guard.Against(to <= from || to - from > TimeSpan.FromDays(31), "INVALID_RANGE", "Khoảng ngày tối đa 31 ngày.");
@@ -162,7 +214,7 @@ public sealed class BookingService(
                 StartsAt = slot.StartsAt,
                 EndsAt = slot.EndsAt,
                 PatientName = Guard.Text(request.PatientName, "Tên bệnh nhân", 100),
-                Phone = Guard.Text(request.Phone, "Điện thoại", 30),
+                Phone = ContactValidation.Phone(request.Phone),
                 Note = Guard.Text(request.Note, "Ghi chú", 1000, false),
                 ServiceName = service.Name,
                 ClinicAddress = clinic.Address,

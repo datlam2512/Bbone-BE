@@ -6,6 +6,7 @@ namespace Bbone.Application;
 
 public sealed record StaffInvitationInput(string Email, string Name, string Role, Guid[] ClinicIds);
 public sealed record InvitationEnrollmentInput(string Token);
+public sealed record InvitationEnrollment(string Secret,string Uri);
 public sealed record InvitationAcceptInput(string Token, string Password, string TotpCode);
 
 public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITokenIssuer tokens,
@@ -46,13 +47,13 @@ public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITok
         return (token, user);
     }
 
-    public async Task<object> EnrollAsync(InvitationEnrollmentInput request, CancellationToken cancellationToken)
+    public async Task<InvitationEnrollment> EnrollAsync(InvitationEnrollmentInput request, CancellationToken cancellationToken)
     {
         var (_, user) = await ValidateAsync(request.Token, cancellationToken);
         if (user.MfaSecret.Length == 0) user.MfaSecret = cipher.Protect(totp.NewSecret());
         await database.SaveChangesAsync(cancellationToken);
         var secret = cipher.Unprotect(user.MfaSecret);
-        return new { secret, uri = "otpauth://totp/BBONE:" + Uri.EscapeDataString(user.Email) + "?secret=" + secret + "&issuer=BBONE&algorithm=SHA1&digits=6&period=30" };
+        return new(secret, "otpauth://totp/BBONE:" + Uri.EscapeDataString(user.Email) + "?secret=" + secret + "&issuer=BBONE&algorithm=SHA1&digits=6&period=30");
     }
 
     public async Task AcceptAsync(InvitationAcceptInput request, CancellationToken cancellationToken)

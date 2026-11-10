@@ -14,9 +14,12 @@ public static class Endpoints
         AccountSecurityEndpoints.Map(api);
         PublishingEndpoints.Map(api);
         PrivateAttachmentEndpoints.Map(api);
+        PublicImageEndpoints.Map(api);
+        PublicImageEndpoints.MapFiles(app);
         PrescriptionEndpoints.Map(api);
         HomeEndpoints.Map(api);
         IdentityEndpoints.Map(api);
+        BrowserSessionEndpoints.Map(api);
         ExternalIdentityEndpoints.Map(api);
         AccountEndpoints.Map(api);
         ClinicEndpoints.Map(api);

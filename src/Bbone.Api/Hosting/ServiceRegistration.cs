@@ -47,6 +47,8 @@ public static class ServiceRegistration
         services.AddScoped<ReturnsService>();
         services.AddScoped<StockBatchService>();
         services.AddScoped<PrivateAttachmentService>();
+        services.AddScoped<Bbone.Api.Media.PublicImageStore>();
+        services.AddScoped<Bbone.Api.Media.PublicImageLibrary>();
         services.AddScoped<AccountSecurityService>();
         services.AddScoped<NotificationSettingsService>();
         services.AddScoped<PublishingService>();

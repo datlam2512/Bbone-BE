@@ -59,6 +59,7 @@ public sealed class ApiFixture(bool simulation = false, bool screening = false, 
             ["ConnectionStrings:Database"] = cs,
             ["Jwt:SigningKey"] = "tests-only-signing-key-with-more-than-forty-eight-bytes-xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
             ["Business:RequireMfaForPrivilegedUsers"] = "false",
+            ["PublicMedia:Root"] = Path.Combine(directory, "public-media"),
             ["DataProtection:KeyPath"] = Path.Combine(directory, "keys"),
             ["Webhooks:Carrier:Secret"] = WebhookSecret,
             ["Webhooks:Payments:Secret"] = WebhookSecret

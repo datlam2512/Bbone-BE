@@ -7,6 +7,9 @@ public static class ClinicEndpoints
 {
     public static void Map(RouteGroupBuilder api)
     {
+        api.MapGet("/services/{id:guid}/availability", (Guid id, DateTime from, DateTime to, BookingService service, CancellationToken cancellationToken) =>
+            service.AvailabilityAsync(id, from, to, cancellationToken)).WithTags("Clinics");
+
         api.MapGet(
             "/clinics",
             (string? search, int? page, int? size, CatalogService service, CancellationToken cancellationToken) => service.ClinicsAsync(search, Pagination(page, size), cancellationToken)

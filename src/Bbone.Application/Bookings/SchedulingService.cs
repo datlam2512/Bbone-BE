@@ -82,6 +82,16 @@ public sealed class SchedulingService(IBboneDb database, IActor actor, Applicati
         return new { created, skipped };
     }
 
+    public async Task<object> PreviewClosureAsync(Guid clinicId, DateTime from, DateTime to, CancellationToken cancellationToken)
+    {
+        await actor.RequireClinicAsync(clinicId, cancellationToken);
+        RequestDates.RequireUtc(from); RequestDates.RequireUtc(to);
+        Guard.Against(to <= from || to - from > TimeSpan.FromDays(366), "INVALID_RANGE", "Khoảng đóng ca không hợp lệ.");
+        return await database.Appointments.AsNoTracking().Where(x => x.ClinicId == clinicId && x.StartsAt < to && x.EndsAt > from
+            && x.Status != AppointmentStatus.Cancelled && x.Status != AppointmentStatus.Completed && x.Status != AppointmentStatus.NoShow)
+            .OrderBy(x => x.StartsAt).Select(x => new {x.Id,x.Code,x.PatientName,x.StartsAt,x.Status}).ToListAsync(cancellationToken);
+    }
+
     public Task<ClinicClosure> CloseAsync(ClosureInput request, string key, CancellationToken cancellationToken) =>
         operations.ExecuteOnceAsync("clinic-close", key, request, async () =>
         {
@@ -142,7 +152,7 @@ public sealed class SchedulingService(IBboneDb database, IActor actor, Applicati
                 Code = "BK-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
                 UserId = patient.Id, SlotId = slot.Id, ClinicId = slot.ClinicId, DoctorId = slot.DoctorId,
                 StartsAt = slot.StartsAt, EndsAt = slot.EndsAt,
-                PatientName = Guard.Text(request.PatientName, "Tên bệnh nhân", 100), Phone = Guard.Text(request.Phone, "Điện thoại", 30),
+                PatientName = Guard.Text(request.PatientName, "Tên bệnh nhân", 100), Phone = ContactValidation.Phone(request.Phone),
                 Note = Guard.Text(request.Note, "Ghi chú", 1000, false), ServiceName = service.Name, ClinicAddress = clinic.Address,
                 Price = service.Price, CancellationDeadline = slot.StartsAt.AddHours(-(await policies.GetAsync(cancellationToken)).CancellationCutoffHours)
             };

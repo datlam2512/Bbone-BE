@@ -18,8 +18,12 @@ public static class ExternalIdentityEndpoints
         { await service.UnlinkAsync(provider, request, cancellationToken); return Results.NoContent(); });
         api.MapPost("/admin/staff-invitations", (StaffInvitationInput request, StaffInvitationService service, CancellationToken cancellationToken) => service.InviteAsync(request, cancellationToken))
             .RequireAuthorization(ApiPolicies.Admin).WithTags("Admin / Accounts");
-        api.MapPost("/auth/invitations/enroll", (InvitationEnrollmentInput request, StaffInvitationService service, CancellationToken cancellationToken) => service.EnrollAsync(request, cancellationToken))
-            .RequireRateLimiting("auth").WithTags("Identity");
+        api.MapPost("/auth/invitations/enroll", async (InvitationEnrollmentInput request, StaffInvitationService service, CancellationToken cancellationToken) => {
+            var enrollment = await service.EnrollAsync(request,cancellationToken);
+            using var data = QRCoder.QRCodeGenerator.GenerateQrCode(enrollment.Uri,QRCoder.QRCodeGenerator.ECCLevel.Q);
+            using var renderer = new QRCoder.SvgQRCode(data);
+            return Results.Ok(new {enrollment.Secret,enrollment.Uri,QrSvg=renderer.GetGraphic(5)});
+        }).RequireRateLimiting("auth").WithTags("Identity");
         api.MapPost("/auth/invitations/accept", async (InvitationAcceptInput request, StaffInvitationService service, CancellationToken cancellationToken) =>
         { await service.AcceptAsync(request, cancellationToken); return Results.NoContent(); }).RequireRateLimiting("auth").WithTags("Identity");
         link.MapPost("/{provider}/link", async (string provider, ExternalLinkInput request, ExternalLoginService service, CancellationToken cancellationToken) =>

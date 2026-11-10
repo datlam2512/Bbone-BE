@@ -24,6 +24,14 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
         );
     }
 
+    public async Task<object> UserAccessAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = Guard.Found(await database.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken));
+        return new { User = IdentityService.View(user),
+            ClinicIds = await database.ClinicGrants.Where(x => x.UserId == id).Select(x => x.ClinicId).ToArrayAsync(cancellationToken),
+            AdditionalRoles = await database.UserRoles.Where(x => x.UserId == id).Select(x => x.Role).ToArrayAsync(cancellationToken) };
+    }
+
     public async Task<UserView> UpdateUserAsync(Guid id, UserAdminInput request, CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);

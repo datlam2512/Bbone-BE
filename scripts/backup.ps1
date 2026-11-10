@@ -33,6 +33,10 @@ try {
     if (Test-Path -LiteralPath $privateFiles) {
         Copy-Item -LiteralPath $privateFiles -Destination (Join-Path $backupDirectory 'private-evidence') -Recurse
     }
+    $publicImages = Join-Path $repoPath 'src/Bbone.Api/.data/public-media'
+    if (Test-Path -LiteralPath $publicImages) {
+        Copy-Item -LiteralPath $publicImages -Destination (Join-Path $backupDirectory 'public-media') -Recurse
+    }
     @{ CreatedAtUtc = [DateTime]::UtcNow.ToString('O'); Database = $dbName; Host = $dbHost; Port = $dbPort } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $backupDirectory 'manifest.json')
     Write-Host "Backup saved: $backupDirectory"

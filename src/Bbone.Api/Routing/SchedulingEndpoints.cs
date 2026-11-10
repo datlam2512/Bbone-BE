@@ -20,6 +20,8 @@ public static class SchedulingEndpoints
             service.SaveAsync(id, request, cancellationToken));
         manager.MapPost("/recurrences/{id:guid}/generate", (Guid id, GenerateScheduleRequest request, SchedulingService service, CancellationToken cancellationToken) =>
             service.GenerateAsync(id, request, cancellationToken));
+        manager.MapGet("/closures/preview", (Guid clinicId, DateTime from, DateTime to, SchedulingService service, CancellationToken cancellationToken) =>
+            service.PreviewClosureAsync(clinicId, from, to, cancellationToken));
         manager.MapPost("/closures", (ClosureInput request, HttpContext httpContext, SchedulingService service, CancellationToken cancellationToken) =>
             service.CloseAsync(request, IdempotencyKey(httpContext), cancellationToken)).WithMetadata(new RequiresIdempotencyKey());
         manager.MapPost("/appointments/{id:guid}/doctor", (Guid id, AssignDoctorRequest request, SchedulingService service, CancellationToken cancellationToken) =>

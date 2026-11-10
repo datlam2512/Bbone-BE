@@ -21,6 +21,9 @@ public static class ApiAccessRegistration
                         QueueLimit = 0
                     }
                 ));
+                o.AddPolicy("browser-session", context => RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0 }));
                 o.AddPolicy(
                     "auth",
                     httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -51,7 +54,7 @@ public static class ApiAccessRegistration
             {
                 if (origins.Length > 0)
                 {
-                    p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+                    p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
                 }
             }));
         var trustedProxies = builder.Configuration.GetSection("Forwarding:KnownProxies").Get<string[]>() ?? [];

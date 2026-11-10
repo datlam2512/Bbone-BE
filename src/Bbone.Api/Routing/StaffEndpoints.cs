@@ -27,6 +27,11 @@ public static class StaffEndpoints
             (Guid id, AppointmentTransition request, BookingService service, CancellationToken cancellationToken) => service.TransitionAsync(id, request.Status, new(request.Version, request.Reason), cancellationToken)
         );
 
+        staff.MapGet("/slots", (Guid clinicId, DateTime from, DateTime to, int? page, int? size, BookingService service, CancellationToken cancellationToken) =>
+            service.StaffSlotsAsync(clinicId, from, to, Pagination(page, size), cancellationToken)).RequireAuthorization(ApiPolicies.ClinicManager);
+        staff.MapGet("/clinics/{clinicId:guid}/doctors", (Guid clinicId, BookingService service, CancellationToken cancellationToken) =>
+            service.DoctorsAsync(clinicId, cancellationToken)).RequireAuthorization(ApiPolicies.ClinicManager);
+
         staff.MapPost(
             "/slots",
             (SlotInput request, BookingService service, CancellationToken cancellationToken) => service.CreateSlotAsync(request, cancellationToken)

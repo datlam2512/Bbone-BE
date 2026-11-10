@@ -15,6 +15,9 @@ public static class AdminIdentityEndpoints
         )
             .RequireAuthorization(ApiPolicies.Admin);
 
+        admin.MapGet("/users/{id:guid}/access", (Guid id, AdminService service, CancellationToken cancellationToken) =>
+            service.UserAccessAsync(id, cancellationToken)).RequireAuthorization(ApiPolicies.Admin);
+
         admin.MapPut(
             "/users/{id:guid}",
             (Guid id, UserAdminInput request, AdminService service, CancellationToken cancellationToken) => service.UpdateUserAsync(id, request, cancellationToken)
