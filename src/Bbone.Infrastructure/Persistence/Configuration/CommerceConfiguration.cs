@@ -20,6 +20,7 @@ internal static partial class BboneModelConfiguration
         modelBuilder.Entity<OrderLine>().HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<OrderLine>().HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Payment>().HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Payment>().HasIndex(x => x.BankEvidenceReference).IsUnique().HasFilter("\"BankEvidenceReference\" <> ''");
         modelBuilder.Entity<Payment>().HasIndex(x => x.ProviderReference).IsUnique().HasFilter("\"ProviderReference\" <> ''");
         modelBuilder.Entity<Refund>().HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Refund>().ToTable(t => t.HasCheckConstraint("ck_refund_positive", "\"Amount\" > 0"));

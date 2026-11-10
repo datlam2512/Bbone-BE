@@ -60,12 +60,14 @@ public sealed class IntegrationTests : IAsyncLifetime
                 productId = p.Id,
                 quantity = 1
             }));
-        return await Read<Order>(await Post(
+        var order = await Read<Order>(await Post(
             customer,
             "/api/v1/orders",
             new CheckoutRequest("Customer", "0900000000", "Ho Chi Minh City", "COD", null, 130000),
             Guid.NewGuid().ToString()
         ));
+        var seller = await f.ClientAsync(await f.UserAsync(Roles.Commerce));
+        return await Read<Order>(await Post(seller, $"/api/v1/admin/orders/{order.Id}/confirm", new { order.Version }));
     }
 
     [Fact]
@@ -367,6 +369,7 @@ public sealed class IntegrationTests : IAsyncLifetime
             paymentId = payment.Id;
         }
 
+        await f.SetAsync<Order>(o.Id, x => x.Status = OrderStatus.Cancelled);
         var responses = await Task.WhenAll(
             Post(client, "/api/v1/refunds", new
                 {

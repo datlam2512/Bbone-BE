@@ -21,6 +21,14 @@ public sealed class BusinessPolicyService(IBboneDb database, ApplicationOperatio
         return cached = new(options.HoldMinutes, options.PaymentMinutes, options.CancellationCutoffHours, options.ShippingFee, "default-v1");
     }
 
+    public async Task<object> AdminViewAsync(CancellationToken cancellationToken)
+    {
+        var policy = await GetAsync(cancellationToken);
+        var setting = await database.BusinessSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Key == "RuntimePolicy", cancellationToken);
+        return new { policy.HoldMinutes, policy.PaymentMinutes, policy.CancellationCutoffHours, policy.ShippingFee,
+            policy.Version, concurrencyVersion = setting?.Version };
+    }
+
     public async Task<BusinessSetting> SaveAsync(PolicyInput request, CancellationToken cancellationToken)
     {
         Guard.Against(request.HoldMinutes is < 1 or > 60 || request.PaymentMinutes is < 1 or > 1440 ||

@@ -196,7 +196,10 @@ public sealed class SrsExpansionTests : IAsyncLifetime
         var order = await PostAsync<Order>(customer, "/api/v1/orders", new CheckoutRequest("Customer", "0900000000", "Test address", "COD", null, 330000), "order");
         Assert.Equal(2, (await fixture.GetAsync<StockBatch>(first.Id)).Reserved);
         Assert.Equal(1, (await fixture.GetAsync<StockBatch>(later.Id)).Reserved);
-        await PostAsync<Order>(customer, $"/api/v1/orders/{order.Id}/cancel", new { order.Version, reason = "test" }, "cancel");
+        var pending = await PostAsync<Order>(customer, $"/api/v1/orders/{order.Id}/cancel", new { order.Version, reason = "test" }, "cancel");
+        Assert.True(pending.CancellationPending);
+        Assert.Equal(2, (await fixture.GetAsync<StockBatch>(first.Id)).Reserved);
+        await PostAsync<Order>(admin, $"/api/v1/admin/orders/{order.Id}/cancellation-decision", new CancellationDecision(pending.Version, true, "approved"), "decision");
         Assert.Equal(0, (await fixture.GetAsync<StockBatch>(first.Id)).Reserved);
         Assert.Equal(0, (await fixture.GetAsync<StockBatch>(later.Id)).Reserved);
     }
@@ -292,4 +295,5 @@ public sealed class SrsExpansionTests : IAsyncLifetime
         Assert.Equal(1, await check.ServiceProvider.GetRequiredService<BboneDbContext>().BusinessSettings.CountAsync(x => x.Key.StartsWith("Price:NeedsReview:")));
     }
 }
+
 

@@ -304,6 +304,7 @@ public sealed class DeliveryService(IBboneDb database, IActor actor, Application
         var order = Guard.Found(await database.Orders.FindAsync([shipment.OrderId], cancellationToken));
         if (shipment.Status == ShipmentStatus.HandedOver)
         {
+            Guard.Against(order.CancellationPending, "CANCELLATION_PENDING", "Cần giải quyết yêu cầu hủy trước khi bàn giao hàng.", 409);
             Guard.Against(order.InventoryReleased || order.InventoryCommitted, "INVENTORY_CONFLICT", "Không thể xuất kho đơn này.", 409);
             foreach (var l in await database.OrderLines.Where(x => x.OrderId == order.Id).OrderBy(x => x.ProductId).ToListAsync(cancellationToken))
             {

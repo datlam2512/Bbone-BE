@@ -10,7 +10,7 @@ public sealed class AccountService(IBboneDb database, IActor actor, ApplicationO
 
     public async Task<Consent> ConsentAsync(string purpose, string version, bool granted, CancellationToken cancellationToken)
     {
-        Guard.Against(purpose is not ("HealthScreening" or "Marketing" or "Push"), "INVALID_PURPOSE", "Mục đích không được hỗ trợ.");
+        Guard.Against(purpose is not ("HealthScreening" or "SymptomCheck" or "Marketing" or "Push"), "INVALID_PURPOSE", "Mục đích không được hỗ trợ.");
         var consent = new Consent
         {
             UserId = actor.UserId,
@@ -41,7 +41,7 @@ public sealed class AccountService(IBboneDb database, IActor actor, ApplicationO
         }
 
         a.Recipient = Guard.Text(request.Recipient, "Người nhận", 100);
-        a.Phone = Guard.Text(request.Phone, "Điện thoại", 30);
+        a.Phone = ContactValidation.Phone(request.Phone);
         a.FullAddress = Guard.Text(request.FullAddress, "Địa chỉ", 500);
         a.IsDefault = request.IsDefault;
         if (request.IsDefault)

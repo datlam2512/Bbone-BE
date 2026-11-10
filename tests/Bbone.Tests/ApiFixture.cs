@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Bbone.Tests;
 
-public sealed class ApiFixture(bool simulation = false, bool screening = false, bool recordCommands = false, bool extendedIntegrations = false) : WebApplicationFactory<Program>
+public sealed class ApiFixture(bool simulation = false, bool screening = false, bool recordCommands = false, bool extendedIntegrations = false, bool manualPayments = false) : WebApplicationFactory<Program>
 {
     public QueryCounter Counter { get; } = new();
 
@@ -51,7 +51,10 @@ public sealed class ApiFixture(bool simulation = false, bool screening = false, 
             ["Delivery:Mode"] = "Simulation",
             ["Business:PrescriptionsEnabled"] = extendedIntegrations ? "true" : "false",
             ["Business:ScreeningEnabled"] = screening ? "true" : "false",
-            ["Payments:Mode"] = simulation ? "VietQrSimulation" : "Disabled",
+            ["Payments:Mode"] = manualPayments ? "VietQrManual" : simulation ? "VietQrSimulation" : "Disabled",
+            ["VietQrManual:BankCode"] = "VCB",
+            ["VietQrManual:AccountNumber"] = "TEST12345",
+            ["VietQrManual:AccountName"] = "BBONE TEST ONLY",
             ["Database:Provider"] = postgres == null ? "Sqlite" : "Postgres",
             ["ConnectionStrings:Database"] = cs,
             ["Jwt:SigningKey"] = "tests-only-signing-key-with-more-than-forty-eight-bytes-xxxxxxxxxxxxxxxxxxxxxxxxxxxx",

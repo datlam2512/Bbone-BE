@@ -5,6 +5,8 @@ namespace Bbone.Application;
 /// <summary>Read-only administration queries. Route policies still control access to each operation.</summary>
 public sealed class AdminReadQueries(IBboneDb database, IActor actor)
 {
+    public Task<Paged<Coupon>> CouponsAsync(PageRequest page, CancellationToken cancellationToken) => database.Coupons.AsNoTracking().OrderByDescending(coupon => coupon.CreatedAt).ThenBy(coupon => coupon.Id).PageAsync(page, cancellationToken);
+
     public Task<Paged<Product>> ProductsAsync(PageRequest page, CancellationToken cancellationToken) => database.Products.AsNoTracking().OrderBy(product => product.Name).ThenBy(product => product.Id).PageAsync(page, cancellationToken);
 
     public Task<Paged<Clinic>> ClinicsAsync(PageRequest page, CancellationToken cancellationToken) => database.Clinics.AsNoTracking().OrderBy(clinic => clinic.Name).ThenBy(clinic => clinic.Id).PageAsync(page, cancellationToken);

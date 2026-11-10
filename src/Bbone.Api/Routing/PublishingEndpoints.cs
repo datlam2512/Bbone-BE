@@ -7,6 +7,13 @@ public static class PublishingEndpoints
 {
     public static void Map(RouteGroupBuilder api)
     {
+        api.MapGet("/admin/article-revisions", (string? status, int? page, int? size, PublishingService service, CancellationToken cancellationToken) =>
+            service.ListAsync(status, Pagination(page, size), cancellationToken)).RequireAuthorization(ApiPolicies.ContentStaff).WithTags("Admin / Content");
+        api.MapGet("/admin/article-revisions/{id:guid}", (Guid id, PublishingService service, CancellationToken cancellationToken) =>
+            service.DetailAsync(id, cancellationToken)).RequireAuthorization(ApiPolicies.ContentStaff).WithTags("Admin / Content");
+        api.MapPost("/admin/article-revisions/{id:guid}/reject", (Guid id, RejectRevisionRequest request, PublishingService service, CancellationToken cancellationToken) =>
+            service.RejectAsync(id, request, cancellationToken)).RequireAuthorization(ApiPolicies.ContentReviewer).WithTags("Admin / Content");
+
         api.MapGet("/articles/{slug}/references", (string slug, PublishingService service, CancellationToken cancellationToken) =>
             service.ReferencesAsync(slug, cancellationToken)).WithTags("Content");
         api.MapPost("/admin/articles/{id:guid}/revisions", (Guid id, RevisionInput request, PublishingService service, CancellationToken cancellationToken) =>

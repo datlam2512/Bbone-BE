@@ -58,6 +58,11 @@ public static class AdminCatalogEndpoints
             .RequireAuthorization(ApiPolicies.Commerce)
             .WithMetadata(new RequiresIdempotencyKey());
 
+        admin.MapGet("/coupons", (int? page, int? size, AdminReadQueries queries, CancellationToken cancellationToken) =>
+            queries.CouponsAsync(Pagination(page, size), cancellationToken)).RequireAuthorization(ApiPolicies.Commerce);
+        admin.MapPut("/coupons/{id:guid}/state", (Guid id, CouponStateInput request, AdminService service, CancellationToken cancellationToken) =>
+            service.SetCouponStateAsync(id, request, cancellationToken)).RequireAuthorization(ApiPolicies.Commerce);
+
         admin.MapPost(
             "/coupons",
             (CouponInput request, AdminService service, CancellationToken cancellationToken) => service.CreateCouponAsync(request, cancellationToken)

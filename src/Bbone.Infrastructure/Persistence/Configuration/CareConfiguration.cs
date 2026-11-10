@@ -7,6 +7,10 @@ internal static partial class BboneModelConfiguration
 {
     private static void ConfigureCare(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<SymptomCheckRecord>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SymptomCheckRecord>().Property(x => x.AnswersJson).HasMaxLength(20000);
+        modelBuilder.Entity<SymptomCheckRecord>().Property(x => x.Advice).HasMaxLength(10000);
+        modelBuilder.Entity<SymptomCheckRecord>().HasIndex(x => new { x.UserId, x.CreatedAt });
         modelBuilder.Entity<Article>().HasIndex(x => x.Slug).IsUnique();
         modelBuilder.Entity<Article>().Property(x => x.Content).HasMaxLength(100000);
         modelBuilder.Entity<ScreeningDefinition>().HasIndex(x => new

@@ -2,6 +2,9 @@ namespace Bbone.Domain;
 
 public sealed class Refund : Entity
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DestinationEncrypted { get; set; } = "";
+    public DateTime? DestinationSubmittedAt { get; set; }
     public DateTime? SucceededAt { get; set; }
     public Guid PaymentId { get; set; }
     public Guid RequestedBy { get; set; }

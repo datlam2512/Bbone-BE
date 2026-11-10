@@ -32,6 +32,14 @@ public sealed class SmtpMessageTransport(IBboneDb db, ISecretCipher cipher, IOpt
             "SMTP và địa chỉ ứng dụng HTTPS chưa được cấu hình.",
             503
         );
+        if (message.Kind == "PaymentReceipt")
+        {
+            var receipt = await PaymentReceiptContent.CreateAsync(db, message, o.ClientBaseUrl, cancellationToken);
+            using var receiptMail = new MailMessage(o.From, receipt.Recipient) { Subject = receipt.Subject, Body = receipt.Text, IsBodyHtml = false };
+            using var receiptSmtp = new SmtpClient(o.Host, o.Port) { EnableSsl = true, Credentials = new NetworkCredential(o.Username, o.Password), Timeout = 15000 };
+            await receiptSmtp.SendMailAsync(receiptMail, cancellationToken);
+            return;
+        }
         if (message.Kind is "Notification" or "ContactChange")
         {
             string recipient;

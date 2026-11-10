@@ -29,7 +29,9 @@ public sealed class ResendMessageTransport(IBboneDb database, ISecretCipher ciph
         var now = clock.GetUtcNow().UtcDateTime;
         var local = environment.IsDevelopment();
         TransactionalEmail email;
-        if (message.Kind == "Identity")
+        if (message.Kind == "PaymentReceipt")
+            email = await PaymentReceiptContent.CreateAsync(database, message, options.Value.ClientBaseUrl, cancellationToken, local);
+        else if (message.Kind == "Identity")
         {
             using var payload = JsonDocument.Parse(cipher.Unprotect(message.Payload));
             var root = payload.RootElement;

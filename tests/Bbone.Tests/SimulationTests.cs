@@ -67,7 +67,7 @@ public sealed class SimulationTests : IAsyncLifetime
         await Read<Payment>(await Post(c, $"/simulation/payments/{pay.Id}/settle", new { success = true }, "settle"));
         var result = await f.GetAsync<Order>(order.Id);
         Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
-        Assert.Equal(OrderStatus.Confirmed, result.Status);
+        Assert.Equal(OrderStatus.PendingConfirmation, result.Status);
     }
 
     [Fact]

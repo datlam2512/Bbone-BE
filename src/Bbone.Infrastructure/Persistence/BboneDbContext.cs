@@ -41,6 +41,7 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     public DbSet<Article> Articles => Set<Article>();
     public DbSet<ScreeningDefinition> ScreeningDefinitions => Set<ScreeningDefinition>();
     public DbSet<ScreeningResult> ScreeningResults => Set<ScreeningResult>();
+    public DbSet<SymptomCheckRecord> SymptomCheckRecords => Set<SymptomCheckRecord>();
     public DbSet<Encounter> Encounters => Set<Encounter>();
     public DbSet<ClinicalRecord> ClinicalRecords => Set<ClinicalRecord>();
     public DbSet<Favorite> Favorites => Set<Favorite>();

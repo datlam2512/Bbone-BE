@@ -214,7 +214,7 @@ public sealed class CommerceService(
                 Code = "OR-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
                 UserId = actor.UserId,
                 Recipient = Guard.Text(request.Recipient, "Người nhận", 100),
-                Phone = Guard.Text(request.Phone, "Điện thoại", 30),
+                Phone = ContactValidation.Phone(request.Phone),
                 Address = Guard.Text(request.Address, "Địa chỉ", 500),
                 PolicyVersion = (await policies.GetAsync(cancellationToken)).Version,
                 Method = request.Method,
@@ -222,7 +222,7 @@ public sealed class CommerceService(
                 Discount = discount,
                 ShippingFee = (await policies.GetAsync(cancellationToken)).ShippingFee,
                 Total = total,
-                Status = request.Method == "COD" ? OrderStatus.Confirmed : OrderStatus.PendingPayment,
+                Status = request.Method == "COD" ? OrderStatus.PendingConfirmation : OrderStatus.PendingPayment,
                 ExpiresAt = request.Method == "COD" ? null : Now.AddMinutes((await policies.GetAsync(cancellationToken)).PaymentMinutes)
             };
             if (!string.IsNullOrWhiteSpace(request.Coupon))
@@ -255,7 +255,7 @@ public sealed class CommerceService(
         cancellationToken
     );
 
-    public async Task<Paged<Order>> ListAsync(bool admin, OrderStatus? status, PageRequest pagination, CancellationToken cancellationToken)
+    public async Task<Paged<Order>> ListAsync(bool admin, OrderStatus? status, PageRequest pagination, CancellationToken cancellationToken, bool? cancellationPending = null)
     {
         var q = database.Orders.AsNoTracking();
         if (!admin)
@@ -272,6 +272,7 @@ public sealed class CommerceService(
             q = q.Where(order => order.Status == status);
         }
 
+        if (cancellationPending.HasValue) q = q.Where(order => order.CancellationPending == cancellationPending.Value);
         return await q.OrderByDescending(order => order.CreatedAt).ThenBy(order => order.Id).PageAsync(pagination, cancellationToken);
     }
 
@@ -282,12 +283,17 @@ public sealed class CommerceService(
         return new
         {
             order = o,
+            beneficiary = provider is IBankTransferDetails bank ? bank.Beneficiary : null,
             lines = await database.OrderLines.AsNoTracking().Where(x => x.OrderId == id).ToListAsync(cancellationToken),
             shipments = await database.Shipments.AsNoTracking().Where(shipment => shipment.OrderId == id).ToListAsync(cancellationToken),
             refunds = await database.Refunds.AsNoTracking().Where(refund => database.Payments.Any(payment => payment.Id == refund.PaymentId && payment.OrderId == id)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken),
             payments = await database.Payments.AsNoTracking().Where(payment => payment.OrderId == id).Select(payment => new
                 {
                     payment.Id,
+                    payment.Version,
+                    payment.Provider,
+                    payment.ProviderReference,
+                    receiptEmailStatus = database.OutboxMessages.Where(x => x.Kind == "PaymentReceipt" && x.Payload.ToUpper() == payment.Id.ToString().ToUpper()).OrderByDescending(x => x.CreatedAt).Select(x => x.Status).FirstOrDefault(),
                     payment.Status,
                     payment.Amount,
                     payment.Currency,
@@ -313,19 +319,19 @@ public sealed class CommerceService(
         async () =>
         {
             var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
-            Access(order);
+            Guard.Against(order.UserId != actor.UserId, "NOT_FOUND", "Không tìm thấy dữ liệu.", 404);
             Guard.Version(order, version);
             Guard.Text(reason, "Lý do", 1000);
             Guard.Against(
-                order.Status is not (OrderStatus.PendingPayment or OrderStatus.Confirmed or OrderStatus.Processing),
+                order.Status is not (OrderStatus.PendingPayment or OrderStatus.PendingConfirmation),
                 "INVALID_TRANSITION",
-                "Đơn đã giao vận chuyển không thể hủy trực tiếp.",
+                "Chỉ được yêu cầu hủy trước khi người bán xác nhận đơn.",
                 409
             );
             Guard.Against(
-                await database.Shipments.AnyAsync(shipment => shipment.OrderId == id && shipment.Status != ShipmentStatus.Cancelled, cancellationToken),
+                await database.Shipments.AnyAsync(shipment => shipment.OrderId == id && shipment.Status != ShipmentStatus.Cancelled && shipment.Status != ShipmentStatus.NotReady && shipment.Status != ShipmentStatus.Ready, cancellationToken),
                 "ACTIVE_SHIPMENT",
-                "Cần hủy vận đơn trước khi hủy đơn.",
+                "Đơn đã bàn giao vận chuyển; vui lòng dùng quy trình trả hàng.",
                 409
             );
             Guard.Against(order.CancellationPending, "CANCELLATION_PENDING", "Yêu cầu hủy đang chờ người bán duyệt.", 409);
@@ -334,7 +340,7 @@ public sealed class CommerceService(
             order.CancellationDecisionReason = "";
             order.CancellationReviewedBy = null;
             // Unpaid online orders have no fulfillment commitment; paid/COD orders require seller review.
-            if (order.Status == OrderStatus.PendingPayment && order.PaymentStatus is PaymentStatus.Unpaid or PaymentStatus.Pending)
+            if (order.Status == OrderStatus.PendingPayment && order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded))
                 await FinalizeCancellationAsync(order, cancellationToken);
             else
             {
@@ -360,7 +366,7 @@ public sealed class CommerceService(
             order.CancellationReviewedBy = actor.UserId;
             if (request.Approve)
             {
-                Guard.Against(order.Status is not (OrderStatus.Confirmed or OrderStatus.Processing), "INVALID_TRANSITION", "Đơn không còn có thể hủy.", 409);
+                Guard.Against(order.Status != OrderStatus.PendingConfirmation, "INVALID_TRANSITION", "Đơn đã được người bán xác nhận; không còn được hủy.", 409);
                 Guard.Against(await database.Shipments.AnyAsync(x => x.OrderId == id && x.Status != ShipmentStatus.Cancelled, cancellationToken),
                     "ACTIVE_SHIPMENT", "Cần hủy vận đơn trước khi duyệt hủy đơn.", 409);
                 await FinalizeCancellationAsync(order, cancellationToken);
@@ -423,6 +429,64 @@ public sealed class CommerceService(
         return order;
     }
 
+    public async Task<Order> ConfirmAsync(Guid id, Guid version, CancellationToken cancellationToken)
+    {
+        var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
+        Guard.Version(order, version);
+        Guard.Against(order.Status != OrderStatus.PendingConfirmation || order.CancellationPending,
+            "ORDER_NOT_CONFIRMABLE", "Đơn chưa sẵn sàng hoặc đang chờ giải quyết yêu cầu hủy.", 409);
+        Guard.Against(order.Method != "COD" && order.PaymentStatus != PaymentStatus.Paid, "NOT_PAID", "Chưa xác nhận nhận tiền.", 409);
+        order.Status = OrderStatus.Confirmed;
+        operations.RecordAudit("SellerConfirmedOrder", order);
+        operations.NotifyUser(order.UserId, "Người bán đã xác nhận đơn hàng", "/tai-khoan/don-hang/" + id);
+        await database.SaveChangesAsync(cancellationToken);
+        return order;
+    }
+
+    public Task<Payment> ConfirmBankPaymentAsync(Guid id, ConfirmBankPayment request, string key, CancellationToken cancellationToken) =>
+        operations.ExecuteOnceAsync("confirm-bank-receipt", key, new { id, request }, async () =>
+        {
+            Guard.Against(!actor.Is(Roles.Admin, Roles.Finance), "FORBIDDEN", "Cần quyền tài chính.", 403);
+            var payment = Guard.Found(await database.Payments.FindAsync([id], cancellationToken));
+            Guard.Version(payment, request.Version);
+            Guard.Against(payment.Provider != "VietQrManual" || payment.IsSimulation || payment.Status != PaymentStatus.Pending,
+                "INVALID_PAYMENT", "Chỉ đối soát giao dịch QR thật đang chờ.", 409);
+            Guard.Against(payment.Amount != request.Amount, "PAYMENT_MISMATCH", "Số tiền thực nhận không khớp giao dịch.", 409);
+            RequestDates.RequireUtc(request.ReceivedAt);
+            Guard.Against(request.ReceivedAt > Now.AddMinutes(5) || request.ReceivedAt < payment.CreatedAt.AddMinutes(-5), "INVALID_RECEIPT_TIME", "Thời điểm nhận tiền không hợp lệ.");
+            var evidence = Guard.Text(request.BankTransactionId, "Mã giao dịch ngân hàng thực nhận", 100).ToUpperInvariant();
+            Guard.Against(await database.Payments.AnyAsync(x => x.Id != id && x.BankEvidenceReference == evidence, cancellationToken), "DUPLICATE_BANK_RECEIPT", "Mã giao dịch đã đối soát cho giao dịch khác.", 409);
+            payment.BankEvidenceReference = evidence;
+            payment.BankConfirmedBy = actor.UserId;
+            payment.Status = PaymentStatus.Paid;
+            var order = Guard.Found(await database.Orders.FindAsync([payment.OrderId], cancellationToken));
+            Guard.Against(order.UserId == actor.UserId, "SEPARATION_OF_DUTIES", "Không tự đối soát thanh toán của mình.", 403);
+            await RecordPaidAsync(payment, order, request.ReceivedAt, cancellationToken);
+            operations.RecordAudit("ManualBankReceiptConfirmed", payment, evidence);
+            return payment;
+        }, cancellationToken);
+
+    private async Task RecordPaidAsync(Payment payment, Order order, DateTime paidAt, CancellationToken cancellationToken)
+    {
+        payment.PaidAt ??= paidAt;
+        order.PaymentStatus = PaymentStatus.Paid;
+        if (order.Status == OrderStatus.PendingPayment && order.ExpiresAt > Now && !order.InventoryReleased)
+            order.Status = OrderStatus.PendingConfirmation;
+        else if (order.Status is OrderStatus.Cancelled or OrderStatus.PendingPayment)
+        {
+            if (order.Status == OrderStatus.PendingPayment)
+            {
+                order.Status = OrderStatus.Cancelled;
+                await ReleaseInventoryAsync(database, order, cancellationToken);
+            }
+            database.OutboxMessages.Add(new OutboxMessage { Kind = "Reconciliation", Status = "NeedsReview", Payload = JsonSerializer.Serialize(new { paymentId = payment.Id, reason = "LatePayment" }) });
+            var reserved = await database.Refunds.Where(x => x.PaymentId == payment.Id && x.Status != RefundStatus.Failed && x.Status != RefundStatus.Rejected).SumAsync(x => (long?)x.Amount, cancellationToken) ?? 0;
+            if (reserved < payment.Amount) database.Refunds.Add(new Refund { PaymentId = payment.Id, RequestedBy = order.UserId, Amount = payment.Amount - reserved, Reason = "Tiền vào sau khi đơn đã hủy hoặc hết hạn" });
+        }
+        database.OutboxMessages.Add(new OutboxMessage { Kind = "PaymentReceipt", Payload = payment.Id.ToString() });
+        operations.NotifyUser(order.UserId, "Thanh toán đã được ghi nhận", "/tai-khoan/don-hang/" + order.Id);
+    }
+
     public async Task<Order> ProcessAsync(Guid id, Guid version, CancellationToken cancellationToken)
     {
         var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
@@ -467,7 +531,7 @@ public sealed class CommerceService(
             database.Payments.Add(pay);
             order.PaymentStatus = PaymentStatus.Pending;
             order.UpdatedAt = Now;
-            if (pay.IsSimulation)
+            if (pay.IsSimulation || pay.Provider == "VietQrManual")
             {
                 var intent = await provider.CreateAsync(pay.Id, pay.Amount, cancellationToken);
                 pay.ProviderReference = intent.Reference;
@@ -494,6 +558,7 @@ public sealed class CommerceService(
         async () =>
         {
             var pay = Guard.Found(await database.Payments.FindAsync([request.PaymentId], cancellationToken));
+            Guard.Against(pay.Provider == "VietQrManual", "MANUAL_RECONCILIATION_REQUIRED", "Chế độ này cần tài chính đối soát trực tiếp.", 409);
             Guard.Against(
                 request.Amount != pay.Amount || request.Currency != "VND"
                 || pay.ProviderReference != request.ProviderReference,
@@ -510,29 +575,7 @@ public sealed class CommerceService(
             var order = Guard.Found(await database.Orders.FindAsync([pay.OrderId], cancellationToken));
             pay.Status = request.Status == "Paid" ? PaymentStatus.Paid : PaymentStatus.Failed;
             if (pay.Status == PaymentStatus.Paid)
-            {
-                pay.PaidAt ??= Now;
-                order.PaymentStatus = PaymentStatus.Paid;
-                if (order.Status == OrderStatus.PendingPayment && order.ExpiresAt > Now && !order.InventoryReleased)
-                {
-                    order.Status = OrderStatus.Confirmed;
-                }
-                else
-                {
-                    database.OutboxMessages.Add(new OutboxMessage
-                        {
-                            Kind = "Reconciliation",
-                            Status = "NeedsReview",
-                            Payload = JsonSerializer.Serialize(new
-                                {
-                                    paymentId = pay.Id,
-                                    reason = "LatePayment"
-                                })
-                        });
-                }
-
-                operations.NotifyUser(order.UserId, "Thanh toán đã được ghi nhận", "/orders/" + order.Id);
-            }
+                await RecordPaidAsync(pay, order, Now, cancellationToken);
             else if (order.PaymentStatus != PaymentStatus.Paid)
             {
                 order.PaymentStatus = PaymentStatus.Failed;
@@ -557,7 +600,7 @@ public sealed class CommerceService(
             409
         );
         order.PaymentStatus = PaymentStatus.Paid;
-        database.Payments.Add(new Payment
+        var payment = new Payment
             {
                 OrderId = id,
                 Amount = order.Total,
@@ -565,7 +608,9 @@ public sealed class CommerceService(
                 ProviderReference = "COD-" + order.Id,
                 Status = PaymentStatus.Paid,
                 PaidAt = Now
-            });
+            };
+        database.Payments.Add(payment);
+        database.OutboxMessages.Add(new OutboxMessage { Kind = "PaymentReceipt", Payload = payment.Id.ToString() });
         operations.RecordAudit("CodCollected", order, evidence);
         await database.SaveChangesAsync(cancellationToken);
         return order;
@@ -586,6 +631,7 @@ public sealed class CommerceService(
             var payment = Guard.Found(await database.Payments.FindAsync([paymentId], cancellationToken));
             var order = Guard.Found(await database.Orders.FindAsync([payment.OrderId], cancellationToken));
             Access(order);
+            Guard.Against(order.Status != OrderStatus.Cancelled, "REFUND_NOT_ELIGIBLE", "Hoàn tiền trực tiếp cần đơn đã hủy hợp lệ. Với đơn đã xác nhận/giao, dùng quy trình hỗ trợ hoặc trả hàng.", 409);
             Guard.Against(payment.Status is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded), "NOT_PAID", "Giao dịch chưa thu tiền.", 409);
             payment.UpdatedAt = Now;
             var reserved = await database.Refunds.Where(refund => refund.PaymentId == paymentId && refund.Status != RefundStatus.Rejected
@@ -614,6 +660,7 @@ public sealed class CommerceService(
         Guard.Against(refund.Status != RefundStatus.Requested, "INVALID_TRANSITION", "Yêu cầu không còn chờ duyệt.", 409);
         Guard.Against(refund.RequestedBy == actor.UserId, "SEPARATION_OF_DUTIES", "Người đề nghị không tự duyệt hoàn.", 403);
         var pay = Guard.Found(await database.Payments.FindAsync([refund.PaymentId], cancellationToken));
+        Guard.Against(approve && pay.Provider == "VietQrManual", "MANUAL_REFUND_REQUIRED", "Tài chính cần chuyển khoản thực tế rồi ghi nhận chứng từ hoàn tiền.", 409);
         Guard.Against(
             approve && (!provider.Available || pay.Provider == "COD"),
             "REFUND_ADAPTER_REQUIRED",
@@ -688,6 +735,7 @@ public sealed class CommerceService(
         cancellationToken
     );
 }
+
 
 
 

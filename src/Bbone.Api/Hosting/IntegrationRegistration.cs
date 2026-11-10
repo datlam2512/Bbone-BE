@@ -29,6 +29,11 @@ public static class IntegrationRegistration
 
             builder.Services.AddSingleton<IExternalPayments, VietQrSimulation>();
         }
+        else if (paymentMode == "VietQrManual")
+        {
+            builder.Services.Configure<VietQrManualOptions>(builder.Configuration.GetSection("VietQrManual"));
+            builder.Services.AddSingleton<IExternalPayments, VietQrManualPayments>();
+        }
         else if (paymentMode == "Disabled")
         {
             builder.Services.AddSingleton<IExternalPayments, DisabledPayments>();

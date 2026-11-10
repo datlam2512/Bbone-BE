@@ -87,6 +87,17 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
         return IdentityService.View(user);
     }
 
+    // Published coupon values remain immutable; disabling only prevents future redemption.
+    public async Task<Coupon> SetCouponStateAsync(Guid id, CouponStateInput request, CancellationToken cancellationToken)
+    {
+        var coupon = Guard.Found(await database.Coupons.FindAsync([id], cancellationToken));
+        Guard.Version(coupon, request.Version);
+        coupon.Active = request.Active;
+        operations.RecordAudit(request.Active ? "CouponEnabled" : "CouponDisabled", coupon);
+        await database.SaveChangesAsync(cancellationToken);
+        return coupon;
+    }
+
     public async Task<Coupon> CreateCouponAsync(CouponInput request, CancellationToken cancellationToken)
     {
         Guard.Money(request.Discount);

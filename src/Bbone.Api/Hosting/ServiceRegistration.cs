@@ -61,6 +61,7 @@ public static class ServiceRegistration
         services.AddScoped<AccountService>();
         services.AddScoped<ClinicProfileService>();
         services.AddScoped<ManualRefundService>();
+        services.AddScoped<RefundDestinationService>();
         services.AddScoped<ScheduledPriceService>();
         services.AddScoped<ScreeningRecommendationsService>();
         services.AddScoped<CatalogService>();
@@ -69,6 +70,7 @@ public static class ServiceRegistration
         services.AddScoped<DeliveryService>();
         services.AddScoped<PrescriptionService>();
         services.AddScoped<CareService>();
+        services.AddScoped<SymptomCheckService>();
         services.AddScoped<AdminService>();
     }
 }

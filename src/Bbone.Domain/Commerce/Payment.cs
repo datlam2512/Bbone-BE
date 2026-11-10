@@ -2,6 +2,8 @@ namespace Bbone.Domain;
 
 public sealed class Payment : Entity
 {
+    public string BankEvidenceReference { get; set; } = "";
+    public Guid? BankConfirmedBy { get; set; }
     public DateTime? PaidAt { get; set; }
     public bool IsSimulation { get; set; }
     public Guid OrderId { get; set; }

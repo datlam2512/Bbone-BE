@@ -64,6 +64,7 @@ public interface IBboneDb
     DbSet<ScreeningDefinition> ScreeningDefinitions { get; }
 
     DbSet<ScreeningResult> ScreeningResults { get; }
+    DbSet<SymptomCheckRecord> SymptomCheckRecords { get; }
 
     DbSet<Encounter> Encounters { get; }
 

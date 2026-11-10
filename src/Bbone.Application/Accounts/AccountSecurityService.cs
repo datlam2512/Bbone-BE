@@ -111,6 +111,7 @@ public sealed class AccountSecurityService(IBboneDb database, IActor actor, IPas
         var user = await VerifyAsync(request.Password, request.TotpCode, cancellationToken);
         var volume = await database.Orders.CountAsync(x => x.UserId == user.Id, cancellationToken) +
             await database.Appointments.CountAsync(x => x.UserId == user.Id, cancellationToken) +
+            await database.SymptomCheckRecords.CountAsync(x => x.UserId == user.Id, cancellationToken) +
             await database.ScreeningResults.CountAsync(x => x.UserId == user.Id, cancellationToken) +
             await database.Notifications.CountAsync(x => x.UserId == user.Id, cancellationToken);
         Guard.Against(volume > 10000, "EXPORT_TOO_LARGE", "Dữ liệu lớn; tạo yêu cầu xuất dữ liệu để bộ phận phụ trách xử lý.", 413);
@@ -127,6 +128,7 @@ public sealed class AccountSecurityService(IBboneDb database, IActor actor, IPas
             consents = await database.Consents.AsNoTracking().Where(x => x.UserId == user.Id).ToListAsync(cancellationToken),
             selfReported = await SelfHealthAsync(cancellationToken), appointments, orders,
             orderLines = await database.OrderLines.AsNoTracking().Where(x => orderIds.Contains(x.OrderId)).ToListAsync(cancellationToken),
+            symptomChecks = await database.SymptomCheckRecords.AsNoTracking().Where(x => x.UserId == user.Id).ToListAsync(cancellationToken),
             screening = await database.ScreeningResults.AsNoTracking().Where(x => x.UserId == user.Id).ToListAsync(cancellationToken),
             clinicalRecords = await database.ClinicalRecords.AsNoTracking().Where(x => encounterIds.Contains(x.EncounterId) && x.PublishedToPatient && x.SignedAt != null).ToListAsync(cancellationToken),
             payments = await database.Payments.AsNoTracking().Where(x => orderIds.Contains(x.OrderId)).ToListAsync(cancellationToken),

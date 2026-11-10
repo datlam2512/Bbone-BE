@@ -26,7 +26,7 @@ public sealed class IdentityService(
         return s;
     }
 
-    static void Password(string value) => Guard.Against(value.Length < 12 || value.Length > 128, "INVALID_PASSWORD", "Mật khẩu phải từ 12 đến 128 ký tự.");
+    static void Password(string value) => Guard.Against(string.IsNullOrEmpty(value) || value.Length < 12 || value.Length > 128, "INVALID_PASSWORD", "Mật khẩu phải từ 12 đến 128 ký tự.");
 
     public async Task RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
@@ -43,7 +43,7 @@ public sealed class IdentityService(
         {
             Email = email,
             Name = Guard.Text(request.Name, "Họ tên", 100),
-            Phone = Guard.Text(request.Phone, "Số điện thoại", 30)
+            Phone = ContactValidation.Phone(request.Phone)
         };
         u.PasswordHash = passwords.Hash(u, request.Password);
         database.Users.Add(u);

@@ -8,5 +8,6 @@ public enum OrderStatus
     Shipped,
     Delivered,
     Completed,
-    Cancelled
+    Cancelled,
+    PendingConfirmation
 }
