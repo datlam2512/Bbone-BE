@@ -9,7 +9,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080
-RUN mkdir -p /keys && chown "$APP_UID" /keys
+RUN mkdir -p /keys /app/.data/keys /app/.data/public-media \
+    && chown -R "$APP_UID":"$APP_UID" /keys /app/.data
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet","Bbone.Api.dll"]
