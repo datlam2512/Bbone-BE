@@ -182,6 +182,8 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
 
     public async Task<object> DashboardAsync(Guid? clinicId, DateTime from, DateTime to, CancellationToken cancellationToken)
     {
+        RequestDates.RequireUtc(from);
+        RequestDates.RequireUtc(to);
         Guard.Against(to <= from || to - from > TimeSpan.FromDays(366), "INVALID_RANGE", "Khoảng báo cáo không hợp lệ.");
         var a = database.Appointments.AsNoTracking().Where(appointment => appointment.CreatedAt >= from && appointment.CreatedAt < to);
         if (clinicId.HasValue)
@@ -209,12 +211,20 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
             };
         }
 
+        var orders = database.Orders.AsNoTracking().Where(order => order.CreatedAt >= from && order.CreatedAt < to);
+        var appointmentDays = await a.GroupBy(appointment => appointment.CreatedAt.AddHours(7).Date)
+            .Select(group => new { date = group.Key, count = group.Count() }).ToListAsync(cancellationToken);
+        var orderDays = clinicId.HasValue ? null : await orders.GroupBy(order => order.CreatedAt.AddHours(7).Date)
+            .Select(group => new { date = group.Key, count = group.Count() }).ToListAsync(cancellationToken);
+
         return new
         {
             asOf = timeProvider.GetUtcNow(),
             appointments = appointmentCounts,
+            appointmentDays,
+            orderDays,
             users = clinicId.HasValue ? (int?)null : await database.Users.CountAsync(user => user.Role == Roles.Customer && user.Active, cancellationToken),
-            orders = clinicId.HasValue ? (int?)null : await database.Orders.CountAsync(order => order.CreatedAt >= from && order.CreatedAt < to, cancellationToken),
+            orders = orderDays?.Sum(day => day.count),
             collected = clinicId.HasValue ? (long?)null : await database.Payments.Where(payment => payment.CreatedAt >= from && payment.CreatedAt < to
                 && (payment.Status == PaymentStatus.Paid || payment.Status == PaymentStatus.PartiallyRefunded
                     || payment.Status == PaymentStatus.Refunded))

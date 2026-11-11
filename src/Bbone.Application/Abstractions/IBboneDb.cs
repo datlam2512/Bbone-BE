@@ -83,6 +83,8 @@ public interface IBboneDb
     DbSet<IdempotencyRecord> IdempotencyRecords { get; }
 
     DbSet<BusinessSetting> BusinessSettings { get; }
+    DbSet<DirectoryProduct> DirectoryProducts { get; }
+    DbSet<DirectoryClinic> DirectoryClinics { get; }
 
     DbSet<ClinicClosure> ClinicClosures { get; }
     DbSet<WorkingSchedule> WorkingSchedules { get; }

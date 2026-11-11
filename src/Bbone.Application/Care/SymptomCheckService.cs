@@ -89,6 +89,7 @@ public sealed class SymptomCheckService(IBboneDb database, IActor actor, ISecret
     {
         var result = Evaluate(request, clock.GetUtcNow().UtcDateTime);
         return new { result.Id, result.Region, result.Revision, result.Outcome, result.Advice, result.Reasons, result.Sources,
+            guidance = SymptomResultGuidance.From(result, Definition(result.Region)),
             result.ExpiresAt, disclaimer = Disclaimer, claimToken = cipher.Protect("symptom-check:v1:" + JsonSerializer.Serialize(result, Json)) };
     }
 

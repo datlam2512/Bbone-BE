@@ -16,6 +16,11 @@ internal static partial class BboneModelConfiguration
         ConfigureCare(modelBuilder);
         ConfigureOperations(modelBuilder);
         ConfigureExtensions(modelBuilder);
+        modelBuilder.Entity<DirectoryProduct>().HasKey(product => product.Slug);
+        modelBuilder.Entity<DirectoryClinic>().HasKey(clinic => clinic.Slug);
+        modelBuilder.Entity<DirectoryProductSize>().HasKey(size => new { size.ProductSlug, size.Size });
+        modelBuilder.Entity<DirectoryProduct>().HasMany(product => product.Sizes)
+            .WithOne().HasForeignKey(size => size.ProductSlug);
     }
 }
 

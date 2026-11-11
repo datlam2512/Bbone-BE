@@ -12,6 +12,8 @@ public static class CatalogEndpoints
             (
                 string? search,
                 string? category,
+                string? bodyArea,
+                bool? groupSizes,
                 string? brand,
                 long? min,
                 long? max,
@@ -20,7 +22,7 @@ public static class CatalogEndpoints
                 int? size,
                 CatalogService service,
                 CancellationToken cancellationToken
-            ) => service.ProductsAsync(search, category, brand, min, max, sort, Pagination(page, size), cancellationToken)
+            ) => service.ProductsAsync(search, category, brand, min, max, sort, Pagination(page, size), cancellationToken, bodyArea, groupSizes == true)
         )
             .WithTags("Products");
 

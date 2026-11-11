@@ -30,9 +30,10 @@ public static class ClinicEndpoints
                 DateTime to,
                 int? page,
                 int? size,
+                bool? includeFull,
                 BookingService service,
                 CancellationToken cancellationToken
-            ) => service.SlotsAsync(id, from, to, Pagination(page, size), cancellationToken)
+            ) => service.SlotsAsync(id, from, to, Pagination(page, size), cancellationToken, includeFull == true)
         )
             .WithTags("Bookings");
     }

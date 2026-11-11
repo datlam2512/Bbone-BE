@@ -1093,6 +1093,112 @@ namespace Bbone.Infrastructure.Persistence.Migrations
                     b.ToTable("DeviceRegistrations");
                 });
 
+            modelBuilder.Entity("Bbone.Domain.DirectoryClinic", b =>
+                {
+                    b.Property<Guid?>("ManagedClinicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Slug")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("SourceUrl")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Slug");
+
+                    b.ToTable("DirectoryClinics");
+                });
+
+            modelBuilder.Entity("Bbone.Domain.DirectoryProduct", b =>
+                {
+                    b.Property<string>("Slug")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("BodyArea")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("SourceUrl")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Slug");
+
+                    b.ToTable("DirectoryProducts");
+                });
+
+            modelBuilder.Entity("Bbone.Domain.DirectoryProductSize", b =>
+                {
+                    b.Property<Guid?>("ManagedProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductSlug")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("SourceUrl")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("ProductSlug", "Size");
+
+                    b.ToTable("DirectoryProductSizes");
+                });
+
             modelBuilder.Entity("Bbone.Domain.Encounter", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3212,6 +3318,15 @@ namespace Bbone.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Bbone.Domain.DirectoryProductSize", b =>
+                {
+                    b.HasOne("Bbone.Domain.DirectoryProduct", null)
+                        .WithMany("Sizes")
+                        .HasForeignKey("ProductSlug")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Bbone.Domain.Encounter", b =>
                 {
                     b.HasOne("Bbone.Domain.Appointment", null)
@@ -3465,6 +3580,11 @@ namespace Bbone.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ServiceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Bbone.Domain.DirectoryProduct", b =>
+                {
+                    b.Navigation("Sizes");
                 });
 #pragma warning restore 612, 618
         }

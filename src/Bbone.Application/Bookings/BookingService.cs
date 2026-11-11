@@ -66,11 +66,13 @@ public sealed class BookingService(
         await database.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<Paged<Slot>> SlotsAsync(Guid service, DateTime from, DateTime to, PageRequest page, CancellationToken cancellationToken)
+    public Task<Paged<Slot>> SlotsAsync(Guid service, DateTime from, DateTime to, PageRequest page, CancellationToken cancellationToken, bool includeFull = false)
     {
+        RequestDates.RequireUtc(from);
+        RequestDates.RequireUtc(to);
         Guard.Against(to <= from || to - from > TimeSpan.FromDays(31), "INVALID_RANGE", "Khoảng ngày tối đa 31 ngày.");
         return database.Slots.AsNoTracking().Where(slot => slot.ServiceId == service && slot.Active && slot.StartsAt > Now && slot.StartsAt >= from && slot.StartsAt < to
-            && slot.Reserved < slot.Capacity)
+            && (includeFull || slot.Reserved < slot.Capacity))
             .OrderBy(slot => slot.StartsAt)
             .ThenBy(slot => slot.Id)
             .PageAsync(page, cancellationToken);

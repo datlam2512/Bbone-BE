@@ -51,6 +51,9 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<BusinessSetting> BusinessSettings => Set<BusinessSetting>();
+    public DbSet<DirectoryProduct> DirectoryProducts => Set<DirectoryProduct>();
+    public DbSet<DirectoryClinic> DirectoryClinics => Set<DirectoryClinic>();
+    public DbSet<DirectoryProductSize> DirectoryProductSizes => Set<DirectoryProductSize>();
 
     public DbSet<ClinicClosure> ClinicClosures => Set<ClinicClosure>();
     public DbSet<WorkingSchedule> WorkingSchedules => Set<WorkingSchedule>();

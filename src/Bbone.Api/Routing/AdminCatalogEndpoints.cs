@@ -71,13 +71,25 @@ public static class AdminCatalogEndpoints
 
         admin.MapGet(
             "/products",
-            (int? page, int? size, AdminReadQueries queries, CancellationToken cancellationToken) => queries.ProductsAsync(Pagination(page, size), cancellationToken)
+            async (int? page, int? size, bool? includeDirectory, AdminReadQueries queries, CancellationToken cancellationToken) =>
+            {
+                var pagination = Pagination(page, size ?? 10);
+                return includeDirectory == true
+                    ? Results.Ok(await queries.ProductDirectoryPageAsync(pagination, cancellationToken))
+                    : Results.Ok(await queries.ProductsAsync(pagination, cancellationToken));
+            }
         )
             .RequireAuthorization(ApiPolicies.Commerce);
 
         admin.MapGet(
             "/clinics",
-            (int? page, int? size, AdminReadQueries queries, CancellationToken cancellationToken) => queries.ClinicsAsync(Pagination(page, size), cancellationToken)
+            async (int? page, int? size, bool? includeDirectory, AdminReadQueries queries, CancellationToken cancellationToken) =>
+            {
+                var pagination = Pagination(page, size ?? 10);
+                return includeDirectory == true
+                    ? Results.Ok(await queries.ClinicDirectoryPageAsync(pagination, cancellationToken))
+                    : Results.Ok(await queries.ClinicsAsync(pagination, cancellationToken));
+            }
         )
             .RequireAuthorization(ApiPolicies.Admin);
 

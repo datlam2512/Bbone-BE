@@ -9,6 +9,19 @@ public sealed class AdminReadQueries(IBboneDb database, IActor actor)
 
     public Task<Paged<Product>> ProductsAsync(PageRequest page, CancellationToken cancellationToken) => database.Products.AsNoTracking().OrderBy(product => product.Name).ThenBy(product => product.Id).PageAsync(page, cancellationToken);
 
+    public async Task<Paged<object>> ProductDirectoryPageAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var store = await ProductsAsync(page, cancellationToken);
+        var directory = database.DirectoryProducts.AsNoTracking()
+            .Where(product => !product.Sizes.Any(size => size.ManagedProductId != null));
+        var total = await directory.CountAsync(cancellationToken);
+        var references = await directory.OrderBy(item => item.DisplayOrder).ThenBy(item => item.Slug)
+            .Skip(Math.Max(0, page.Offset - store.Total)).Take(page.Limit - store.Items.Count)
+            .Select(item => new { id = item.Slug, item.Name, item.SourceUrl, category = item.BodyArea })
+            .ToListAsync(cancellationToken);
+        return new(store.Items.Cast<object>().Concat(references).ToArray(), store.Total + total, page.Number, page.Limit);
+    }
+
     public async Task<Paged<Clinic>> ClinicsAsync(PageRequest page, CancellationToken cancellationToken)
     {
         var result = await database.Clinics.AsNoTracking().OrderBy(clinic => clinic.Name).ThenBy(clinic => clinic.Id).PageAsync(page, cancellationToken);
@@ -21,6 +34,18 @@ public sealed class AdminReadQueries(IBboneDb database, IActor actor)
             clinic.ImageUrl = profile == null ? "" : System.Text.Json.JsonSerializer.Deserialize<string[]>(profile.ImagesJson)?.FirstOrDefault() ?? "";
         }
         return result;
+    }
+
+    public async Task<Paged<object>> ClinicDirectoryPageAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var managed = await ClinicsAsync(page, cancellationToken);
+        var directory = database.DirectoryClinics.AsNoTracking().Where(clinic => clinic.ManagedClinicId == null);
+        var total = await directory.CountAsync(cancellationToken);
+        var references = await directory.OrderBy(item => item.DisplayOrder).ThenBy(item => item.Slug)
+            .Skip(Math.Max(0, page.Offset - managed.Total)).Take(page.Limit - managed.Items.Count)
+            .Select(item => new { id = item.Slug, item.Name, item.SourceUrl, item.Address })
+            .ToListAsync(cancellationToken);
+        return new(managed.Items.Cast<object>().Concat(references).ToArray(), managed.Total + total, page.Number, page.Limit);
     }
 
     public async Task<Paged<ClinicService>> ServicesAsync(Guid clinicId, PageRequest page, CancellationToken cancellationToken)

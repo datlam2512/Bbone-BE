@@ -6,6 +6,13 @@ public static class DiscoveryEndpoints
 {
     public static void Map(RouteGroupBuilder api)
     {
+        var directory = api.MapGroup("/directory").WithTags("Directory");
+        directory.MapGet("/products", (string? search, string? bodyArea, DirectoryService service, CancellationToken ct) =>
+            service.ProductsAsync(search, bodyArea, ct));
+        directory.MapGet("/products/{slug}", (string slug, DirectoryService service, CancellationToken ct) =>
+            service.ProductAsync(slug, ct));
+        directory.MapGet("/clinics", (string? search, string? area, DirectoryService service, CancellationToken ct) =>
+            service.ClinicsAsync(search, area, ct));
         api.MapGet("/home/content", (DiscoveryService service, CancellationToken cancellationToken) =>
             service.HomeContentAsync(false, cancellationToken)).WithTags("Home");
         api.MapGet("/clinics/search", ([AsParameters] ClinicSearch request, DiscoveryService service, CancellationToken cancellationToken) =>

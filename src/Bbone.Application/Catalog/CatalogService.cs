@@ -36,10 +36,19 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         long? max,
         string? sort,
         PageRequest page,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        string? bodyArea = null,
+        bool groupSizes = false
     )
     {
         var q = database.Products.AsNoTracking().Where(product => product.Active && product.Published);
+        if (groupSizes)
+        {
+            var groupedIds = database.DirectoryProducts
+                .Where(group => group.Sizes.Count(size => size.ManagedProductId != null) > 1)
+                .SelectMany(group => group.Sizes).Select(size => size.ManagedProductId);
+            q = q.Where(product => !groupedIds.Contains(product.Id));
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
@@ -49,6 +58,17 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
         if (category != null)
         {
             q = q.Where(product => product.Category == category);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bodyArea))
+        {
+            var area = bodyArea.Trim().ToLowerInvariant();
+            Guard.Against(area is not ("đầu gối" or "cổ tay" or "khuỷu tay" or "lưng" or "cổ chân"),
+                "INVALID_BODY_AREA", "Vùng cơ thể không hợp lệ.");
+            var includesKnee = area == "đầu gối";
+            q = q.Where(product => product.Name.ToLower().Contains(area) ||
+                product.Category.ToLower().Contains(area) ||
+                (includesKnee && (product.Sku == "DAI-AP-LUC" || product.Name.ToLower().Contains("khớp gối"))));
         }
 
         if (brand != null)

@@ -46,6 +46,11 @@ public sealed class SymptomAndCancellationTests : IAsyncLifetime
         Assert.Equal(outcome, result.Outcome);
         Assert.NotEmpty(result.Sources);
         Assert.DoesNotContain("viêm khớp", result.Advice.ToLowerInvariant());
+        var guidance = SymptomResultGuidance.From(result, SymptomCheckService.Definition(region));
+        Assert.NotEmpty(guidance.Observations);
+        Assert.NotEmpty(guidance.NextSteps);
+        if (outcome is "Emergency" or "Urgent")
+            Assert.DoesNotContain(guidance.Observations, item => item.Title == "Thời gian và diễn tiến");
     }
     [Fact]
     public void Walking_weight_bearing_question_only_applies_to_lower_limb_regions()
@@ -79,6 +84,7 @@ public sealed class SymptomAndCancellationTests : IAsyncLifetime
     {
         var client = fixture.CreateClient();
         var response = await Read<JsonElement>(await Post(client, "/screening/check/assess", Input()));
+        Assert.NotEmpty(response.GetProperty("guidance").GetProperty("nextSteps").EnumerateArray());
         var user = await fixture.ClientAsync(await fixture.UserAsync());
         var other = await fixture.ClientAsync(await fixture.UserAsync());
         var history = await Read<JsonElement>(await user.GetAsync("/api/v1/screening/check/results"));

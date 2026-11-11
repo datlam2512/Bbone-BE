@@ -83,7 +83,13 @@ public sealed class DiscoveryService(IBboneDb database, ApplicationOperations op
             query = query.Where(x => x.Name.ToLower().Contains(term) || x.Address.ToLower().Contains(term));
         }
         if (!string.IsNullOrWhiteSpace(request.Area))
-            query = query.Where(x => x.Address.ToLower().Contains(request.Area.Trim().ToLower()));
+        {
+            var area = request.Area.Trim().ToLowerInvariant();
+            query = area == "tp.hcm"
+                ? query.Where(x => x.Address.ToLower().Contains("tp.hcm") ||
+                    x.Address.ToLower().Contains("tp. hcm") || x.Address.ToLower().Contains("hồ chí minh"))
+                : query.Where(x => x.Address.ToLower().Contains(area));
+        }
         if (request.ServiceId.HasValue)
         {
             var serviceName = await database.ClinicServices.Where(x => x.Id == request.ServiceId && x.Active).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);

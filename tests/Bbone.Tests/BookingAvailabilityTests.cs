@@ -31,6 +31,20 @@ public sealed class BookingAvailabilityTests : IAsyncLifetime
         var id = hold.RootElement.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/v1/appointments/holds/{id}")).StatusCode);
         Assert.Equal(1, (await fixture.GetAsync<Slot>(slot.Id)).Reserved);
+
+        using var otherRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/appointments/holds/{slot.Id}");
+        otherRequest.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var otherResponse = await other.SendAsync(otherRequest);
+        otherResponse.EnsureSuccessStatusCode();
+        using var otherHold = JsonDocument.Parse(await otherResponse.Content.ReadAsStringAsync());
+        var otherId = otherHold.RootElement.GetProperty("id").GetGuid();
+        var slotsUrl = $"/api/v1/services/{slot.ServiceId}/slots?{range}";
+        using var defaultSlots = JsonDocument.Parse(await customer.GetStringAsync(slotsUrl));
+        using var allSlots = JsonDocument.Parse(await customer.GetStringAsync(slotsUrl + "&includeFull=true"));
+        Assert.Equal(0, defaultSlots.RootElement.GetProperty("total").GetInt32());
+        Assert.Equal(slot.Id, allSlots.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NoContent, (await other.DeleteAsync($"/api/v1/appointments/holds/{otherId}")).StatusCode);
+
         Assert.Equal(HttpStatusCode.NoContent, (await customer.DeleteAsync($"/api/v1/appointments/holds/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await customer.DeleteAsync($"/api/v1/appointments/holds/{id}")).StatusCode);
         Assert.Equal(0, (await fixture.GetAsync<Slot>(slot.Id)).Reserved);

@@ -181,19 +181,20 @@ public sealed class CommerceService(
 
         var normalized = code.Trim().ToUpperInvariant();
         var coupon = await database.Coupons.SingleOrDefaultAsync(coupon => coupon.Code == normalized, cancellationToken);
-        Guard.Against(
-            coupon == null || !coupon.Active || coupon.ExpiresAt <= Now || coupon.Used >= coupon.Limit
-            || subtotal < coupon.MinimumSubtotal,
-            "INVALID_COUPON",
-            "Ưu đãi không còn hiệu lực hoặc không đủ điều kiện.",
-            409
-        );
+        if (coupon is null)
+            throw new BusinessException("INVALID_COUPON", "Không tìm thấy mã ưu đãi. Hãy kiểm tra lại mã đã nhập.", 409);
+        Guard.Against(!coupon.Active, "INVALID_COUPON", "Mã ưu đãi đã ngừng áp dụng.", 409);
+        Guard.Against(coupon.ExpiresAt <= Now, "INVALID_COUPON", "Mã ưu đãi đã hết hạn.", 409);
+        Guard.Against(coupon.Used >= coupon.Limit, "INVALID_COUPON", "Mã ưu đãi đã hết lượt sử dụng.", 409);
+        var minimum = coupon.MinimumSubtotal.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+        Guard.Against(subtotal < coupon.MinimumSubtotal, "INVALID_COUPON",
+            $"Mã áp dụng cho đơn có tạm tính từ {minimum} ₫, chưa tính phí giao hàng.", 409);
         if (consume)
         {
-            coupon!.Used++;
+            coupon.Used++;
         }
 
-        return Math.Min(coupon!.Discount, subtotal);
+        return Math.Min(coupon.Discount, subtotal);
     }
 
     public Task<Order> CheckoutAsync(CheckoutRequest request, string key, CancellationToken cancellationToken) => operations.ExecuteOnceAsync(
@@ -205,6 +206,13 @@ public sealed class CommerceService(
             Guard.Against(request.Method is not ("COD" or "Online" or "VietQR"), "INVALID_METHOD", "Phương thức không được hỗ trợ.");
             Guard.Against(request.Method != "COD" && !provider.Available, "PAYMENTS_UNAVAILABLE", "Thanh toán online chưa được cấu hình.", 503);
             var lines = await LoadCartLinesAsync(cancellationToken);
+            if (request.Method != "COD" && provider.Name != "VietQrSimulation")
+            {
+                var ids = lines.Select(line => line.Product.Id).ToArray();
+                Guard.Against(await database.DirectoryProducts.SelectMany(product => product.Sizes)
+                    .AnyAsync(size => size.ManagedProductId.HasValue && ids.Contains(size.ManagedProductId.Value), cancellationToken),
+                    "SIMULATION_ONLY", "Giỏ có sản phẩm mô phỏng. Hãy chọn COD để thử đặt hàng.");
+            }
             var subtotal = lines.Sum(line => checked(line.Product.Price * line.CartItem.Quantity));
             var discount = await Discount(request.Coupon, subtotal, true, cancellationToken);
             var total = checked(subtotal - discount + (await policies.GetAsync(cancellationToken)).ShippingFee);
@@ -508,6 +516,14 @@ public sealed class CommerceService(
             Guard.Against(!provider.Available, "PAYMENTS_UNAVAILABLE", "Cổng thanh toán chưa cấu hình.", 503);
             var order = Guard.Found(await database.Orders.FindAsync([id], cancellationToken));
             Access(order);
+            if (provider.Name != "VietQrSimulation")
+            {
+                var sampleIds = database.DirectoryProducts.SelectMany(product => product.Sizes)
+                    .Select(size => size.ManagedProductId);
+                Guard.Against(await database.OrderLines.AnyAsync(line => line.OrderId == id &&
+                    sampleIds.Contains(line.ProductId), cancellationToken), "SIMULATION_ONLY",
+                    "Đơn mô phỏng chỉ hỗ trợ phương thức thanh toán mô phỏng.");
+            }
             Guard.Against(
                 order.Method is not ("Online" or "VietQR") || order.Status != OrderStatus.PendingPayment
                 || order.ExpiresAt <= Now || order.CancellationPending,

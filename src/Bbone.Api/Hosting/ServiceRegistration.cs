@@ -67,6 +67,7 @@ public static class ServiceRegistration
         services.AddScoped<ScheduledPriceService>();
         services.AddScoped<ScreeningRecommendationsService>();
         services.AddScoped<CatalogService>();
+        services.AddScoped<DirectoryService>();
         services.AddScoped<BookingService>();
         services.AddScoped<CommerceService>();
         services.AddScoped<DeliveryService>();
