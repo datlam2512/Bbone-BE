@@ -57,7 +57,7 @@ Tài khoản email, xác minh và reset qua token băm + outbox mã hóa, khóa 
 
 ## PostgreSQL và migration
 
-`compose.yaml` khởi chạy database qua `docker compose up -d database`. Đặt bí mật riêng trong `.env` dựa trên `.env.example`; ví dụ không dùng cho production. Docker Desktop phải hoạt động. `docker compose --profile api up --build` là cấu hình demo Development có migration job và VietQR mô phỏng; không dùng compose demo làm production.
+`compose.yaml` khởi chạy database qua `docker compose up -d database`. Đặt bí mật riêng trong `.env` dựa trên `.env.example`; đặt `CLIENT_ORIGIN` bằng đúng origin frontend (ví dụ `https://bbone.vercel.app`, không thêm path). Compose ánh xạ biến này thành `Cors__Origins__0`. Docker Desktop phải hoạt động. `docker compose --profile api up --build` là cấu hình demo Development có migration job và VietQR mô phỏng; không dùng compose demo làm production.
 
 ```powershell
 dotnet tool restore
