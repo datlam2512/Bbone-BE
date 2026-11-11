@@ -1,6 +1,8 @@
 # BBONE Backend
 
-Backend C# cho SRS BBONE 2.0 v1.1, gồm API khách hàng, phòng khám và quản trị giao hàng. Đây là mã triển khai local có kiểm thử; không được hiểu là đã triển khai production hoặc đã hoàn thành mọi quyết định nghiệp vụ còn TBD trong SRS.
+REST API cho nền tảng BBONE 2.0, xây dựng bằng ASP.NET Core Minimal APIs và .NET 10. Backend phục vụ website React, luồng khách hàng, phòng khám, workspace nhân viên và quản trị. Repository này thuộc dự án portfolio; các tích hợp thanh toán/giao hàng mô phỏng không chuyển tiền hoặc tạo vận đơn thật.
+
+> Production readiness chưa được nghiệm thu. Xem [trạng thái triển khai SRS](docs/SRS-IMPLEMENTATION-STATUS.md) và [coverage](docs/SRS-COVERAGE.md) trước khi bật nghiệp vụ thật.
 
 ## Stack và cấu trúc
 
@@ -10,6 +12,8 @@ Backend C# cho SRS BBONE 2.0 v1.1, gồm API khách hàng, phòng khám và qu�
 - Tiền là số nguyên VND. Thời điểm API gửi theo UTC với hậu tố Z. Entity có `version` UUID để kiểm soát ghi đồng thời.
 
 ## Chạy local trong VS Code
+
+Trước lần chạy đầu, tạo `src/Bbone.Api/appsettings.Local.json` từ `src/Bbone.Api/appsettings.Local.example.json` và đặt connection string PostgreSQL local. File local được Git bỏ qua. Có thể chạy PostgreSQL đi kèm repository bằng cách copy `.env.example` thành `.env`, thay hai secret mẫu bằng secret ngẫu nhiên, rồi chạy `docker compose up -d database`. Compose mở database tại `localhost:5433`; cấu hình appsettings cần dùng đúng cổng này. Sau đó chạy `dev.cmd` ở thư mục gốc để áp dụng migration và khởi động API.
 
 Yêu cầu SDK được ghim trong `global.json`, PostgreSQL đang chạy và quyền tải NuGet. Chạy `.\dev.cmd` trong terminal hoặc nhấp đúp `dev.cmd` ở thư mục gốc. File này gọi PowerShell trực tiếp, tránh mở `.ps1` bằng Notepad. Nếu cần tạo admin và dữ liệu demo lần đầu, dùng:
 
@@ -27,6 +31,10 @@ Script hỏi mật khẩu quản trị ban đầu, tối thiểu 16 ký tự, kh
 - Thử API có đăng nhập: gọi `/auth/login`, lấy `accessToken`, bấm Authorize và dán token (không thêm tiền tố Bearer). Trường `Idempotency-Key` hiện ở các thao tác cần chống lặp.
 - Có thể dùng VS Code REST Client với `src/Bbone.Api/Bbone.http` hoặc import OpenAPI vào Postman.
 - SQLite development dùng `EnsureCreated`; khi model thay đổi, giữ dữ liệu thật bằng migration có kế hoạch, không xóa database một cách tùy tiện.
+
+### Tài khoản phát triển
+
+Trên database Development mới, chạy `.\dev.cmd -AdminEmail 'admin@bbone.local' -SeedDemo` và nhập mật khẩu tối thiểu 16 ký tự tại prompt. Admin dùng email đã truyền vào; các role demo `customer@bbone.example`, `doctor@bbone.example`, `receptionist@bbone.example`, `clinicmanager@bbone.example`, `commerce@bbone.example`, `finance@bbone.example`, `editor@bbone.example` và `reviewer@bbone.example` dùng cùng mật khẩu đã nhập. Không có mật khẩu cố định trong repository. Seed chỉ thêm tài khoản demo khi chưa có cơ sở; không dùng các account này ở production. Xem [hướng dẫn sử dụng frontend](../Bbone-FE/docs/USER-GUIDE.md) để biết từng role dùng vào luồng nào.
 
 ## Người mới vào dự án
 
@@ -59,10 +67,31 @@ dotnet ef database update --project src/Bbone.Infrastructure --startup-project s
 
 Migration PostgreSQL được quản lý trong source. API production không tự migrate hoặc seed dữ liệu. Chạy migration bằng job có quyền DDL; tài khoản API chỉ nên có quyền DML cần thiết. `DesignTimeFactory` luôn dùng PostgreSQL; SQLite chỉ dành local và test.
 
+## Deploy backend portfolio lên Render
+
+Backend chạy Dockerfile ở repo này; frontend có thể deploy riêng trên Vercel. Tạo PostgreSQL trên Render, sau đó tạo Web Service từ repo, chọn Docker và cùng region với database. Trong Render Environment đặt:
+
+```text
+ASPNETCORE_ENVIRONMENT=Production
+Database__Provider=Postgres
+ConnectionStrings__Database=Host=<internal-host>;Port=5432;Database=<db>;Username=<user>;Password=<secret>
+Jwt__SigningKey=<random secret at least 48 bytes>
+Cors__Origins__0=https://<your-frontend>.vercel.app
+AllowedHosts=<your-api-host>.onrender.com
+DataProtection__KeyPath=/app/.data/keys
+PublicMedia__Root=/app/.data/public-media
+Payments__Mode=VietQrSimulation
+Payments__AllowSimulationInProduction=true
+```
+
+Gắn Render persistent disk tại `/app/.data` để giữ Data Protection keys, ảnh catalog và file riêng tư sau khi restart/deploy. Migration không tự chạy khi API khởi động; nếu gói Render hỗ trợ Pre-Deploy Command, dùng `dotnet Bbone.Api.dll --Migrate=true`. Nếu không, chạy migration bằng một migration job có quyền DDL trước khi đưa API lên phục vụ. Database mới không tự seed dữ liệu và không có tài khoản admin mặc định Production; chuẩn bị dữ liệu portfolio và cấp admin bằng quy trình riêng trước khi public.
+
+`Payments__AllowSimulationInProduction=true` chỉ dùng để nhà tuyển dụng chạy thử luồng checkout mô phỏng; UI phải ghi rõ không có tiền thật. Không dùng chế độ này cho hoạt động bán hàng thật. Xem [README frontend](../Bbone-FE/README.md) để cấu hình URL API và media trên Vercel.
+
 ## Cấu hình tích hợp
 
 - SMTP: `Smtp__Enabled=true`, `Smtp__Host`, `Smtp__Port=587`, `Smtp__Username`, `Smtp__Password`, `Smtp__From`, `Smtp__ClientBaseUrl=https://...`. Dùng STARTTLS; frontend xử lý các đường `/verify-email` và `/reset-password`. Chưa có credentials thì job chờ/retry, không tuyên bố đã gửi email. Inbox thông báo giao dịch hoạt động độc lập.
-- VietQR mô phỏng đã được chọn: Development dùng `Payments:Mode=VietQrSimulation`. QR tạo offline chỉ chứa payload mô phỏng, không có tài khoản ngân hàng; `/api/v1/simulation/payments/{id}/settle` giả lập kết quả cho chính chủ đơn. QR không phải mã VietQR chuyển tiền thật. Production từ chối chế độ này. Thanh toán/hoàn tiền thật: adapter `IExternalPayments` mặc định đóng ở production. Cần chọn provider D05, triển khai create/query/refund với idempotency và đối soát. Không nhận tiền thật khi chưa có adapter được kiểm thử. COD được xử lý có chứng từ riêng.
+- VietQR mô phỏng: Development dùng `Payments:Mode=VietQrSimulation`. QR tạo offline chỉ chứa payload mô phỏng, không có tài khoản ngân hàng; `/api/v1/simulation/payments/{id}/settle` giả lập kết quả cho chính chủ đơn. Để nhà tuyển dụng thử trọn luồng trên bản portfolio Production, có thể đặt `Payments__Mode=VietQrSimulation` và `Payments__AllowSimulationInProduction=true`. Giao diện phải giữ rõ nhãn “mô phỏng, không thu tiền thật”; không dùng cấu hình này cho website bán hàng thật. Production mặc định tắt mô phỏng. Thanh toán/hoàn tiền thật cần provider ngân hàng/cổng thanh toán và API create/query/refund được kiểm thử, cùng đối soát; dự án hiện chưa có tích hợp chuyển tiền thật. COD vẫn có luồng chứng từ riêng.
 - Webhook: bí mật riêng `Webhooks__Payments__Secret` và `Webhooks__Carrier__Secret` tối thiểu 32 byte. Đây là hợp đồng adapter nội bộ, không khẳng định tương thích trực tiếp VNPay/MoMo/GHN. Chữ ký hex HMAC-SHA256 trên `timestamp + "\n" + rawBody`; headers `X-Webhook-Timestamp` (Unix giây) và `X-Webhook-Signature`; cửa sổ 5 phút, `eventId` bất biến chống lặp. Cần adapter ánh xạ vendor đã duyệt trước kết nối thật.
 - Sàng lọc và kê đơn mặc định tắt. Không có dữ liệu bệnh hoặc phác đồ demo giả làm chuyên môn. Chỉ bật sàng lọc sau phê duyệt nội dung/rule; kê đơn chưa đủ hợp đồng nghiệp vụ để bật production.
 
@@ -79,10 +108,10 @@ Test PostgreSQL áp dụng migration thật, tạo và xóa database riêng tên
 
 Đọc `docs/OPERATIONS.md` và coverage. Chốt D01–D11, hoàn thiện các phần partial, kiểm security và tải, cấu hình backup/restore và đối soát thực tế. Chỉ số hiệu năng/SLA trong SRS là mục tiêu, chưa được chứng minh bằng build/test nghiệp vụ này.
 
-Local PostgreSQL: xem docs/POSTGRESQL-LOCAL.md. scripts/dev.ps1 tự áp dụng migration trước khi chạy API.
+Local PostgreSQL: xem [POSTGRESQL-LOCAL](docs/POSTGRESQL-LOCAL.md). `scripts/dev.ps1` tự áp dụng migration trước khi chạy API.
 
 
 ## Mở rộng SRS
 
-Phạm vi, cấu hình tích hợp và các điều kiện chưa nghiệm thu: [SRS-IMPLEMENTATION-STATUS](docs/SRS-IMPLEMENTATION-STATUS.md). Backup local bằng .\backup.cmd. Có 58 bảng và 6 migration; không tự tạo tài khoản/mật khẩu mặc định.
+Phạm vi, cấu hình tích hợp và các điều kiện chưa nghiệm thu: [SRS-IMPLEMENTATION-STATUS](docs/SRS-IMPLEMENTATION-STATUS.md). Tạo backup local bằng `backup.cmd`; không tự tạo tài khoản hoặc mật khẩu mặc định.
 

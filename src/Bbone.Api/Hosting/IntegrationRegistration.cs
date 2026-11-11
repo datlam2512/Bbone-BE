@@ -22,9 +22,12 @@ public static class IntegrationRegistration
         var paymentMode = builder.Configuration["Payments:Mode"] ?? "Disabled";
         if (paymentMode == "VietQrSimulation")
         {
-            if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+            var simulationAllowedInProduction = builder.Configuration.GetValue<bool>("Payments:AllowSimulationInProduction");
+            if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing")
+                && !simulationAllowedInProduction)
             {
-                throw new InvalidOperationException("VietQR simulation must never run in Production.");
+                throw new InvalidOperationException(
+                    "VietQR simulation in Production is disabled by default. Set Payments:AllowSimulationInProduction=true only for a clearly labeled portfolio/demo deployment.");
             }
 
             builder.Services.AddSingleton<IExternalPayments, VietQrSimulation>();

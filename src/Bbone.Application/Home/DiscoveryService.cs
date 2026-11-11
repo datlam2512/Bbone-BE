@@ -103,7 +103,8 @@ public sealed class DiscoveryService(IBboneDb database, ApplicationOperations op
             var lon = request.Longitude!.Value;
             var latitudeDelta = request.RadiusKm.Value / 111.0;
             var longitudeDelta = request.RadiusKm.Value / (111.0 * Math.Max(0.01, Math.Cos(lat * Math.PI / 180)));
-            query = query.Where(x => x.Latitude >= lat - latitudeDelta && x.Latitude <= lat + latitudeDelta);
+            query = query.Where(x => x.Latitude.HasValue && x.Longitude.HasValue &&
+                x.Latitude >= lat - latitudeDelta && x.Latitude <= lat + latitudeDelta);
             if (lon - longitudeDelta >= -180 && lon + longitudeDelta <= 180)
                 query = query.Where(x => x.Longitude >= lon - longitudeDelta && x.Longitude <= lon + longitudeDelta);
         }
@@ -116,7 +117,8 @@ public sealed class DiscoveryService(IBboneDb database, ApplicationOperations op
         var results = candidates.Select(clinic => new
         {
             clinic,
-            distanceKm = request.Latitude.HasValue ? (double?)DistanceKm(request.Latitude.Value, request.Longitude!.Value, clinic.Latitude, clinic.Longitude) : null,
+            distanceKm = request.Latitude.HasValue && clinic.Latitude.HasValue && clinic.Longitude.HasValue
+                ? (double?)DistanceKm(request.Latitude.Value, request.Longitude!.Value, clinic.Latitude.Value, clinic.Longitude.Value) : null,
             rating = ratings.TryGetValue(clinic.Id, out var rating) ? (double?)rating.Rating : null,
             reviewCount = ratings.TryGetValue(clinic.Id, out var count) ? count.Count : 0
         }).Where(x => (!request.RadiusKm.HasValue || x.distanceKm <= request.RadiusKm) &&

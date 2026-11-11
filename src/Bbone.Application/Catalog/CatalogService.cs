@@ -115,12 +115,17 @@ public sealed class CatalogService(IBboneDb database, IActor actor, ApplicationO
             Guard.Version(clinic, request.Version ?? Guid.Empty);
         }
 
-        Guard.Against(request.Latitude is < -90 or > 90 || request.Longitude is < -180 or > 180, "INVALID_COORDINATES", "Tọa độ không hợp lệ.");
+        Guard.Against(request.Latitude.HasValue != request.Longitude.HasValue ||
+            request.Latitude is < -90 or > 90 || request.Longitude is < -180 or > 180,
+            "INVALID_COORDINATES", "Nếu nhập tọa độ, cần cung cấp cả vĩ độ và kinh độ hợp lệ.");
         clinic.Name = Guard.Text(request.Name, "Tên cơ sở");
         clinic.Address = Guard.Text(request.Address, "Địa chỉ", 500);
         clinic.Phone = Guard.Text(request.Phone, "Điện thoại", 30);
-        clinic.Latitude = request.Latitude;
-        clinic.Longitude = request.Longitude;
+        if (request.Latitude.HasValue && request.Longitude.HasValue)
+        {
+            clinic.Latitude = request.Latitude;
+            clinic.Longitude = request.Longitude;
+        }
         Guard.Against(!request.Active && await database.Appointments.AnyAsync(x => x.ClinicId == clinic.Id &&
             (x.Status == AppointmentStatus.Confirmed || x.Status == AppointmentStatus.CheckedIn || x.Status == AppointmentStatus.InProgress), cancellationToken),
             "AFFECTED_APPOINTMENTS", "Cần xử lý lịch bị ảnh hưởng qua đóng ca trước khi ngừng cơ sở.", 409);
