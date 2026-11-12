@@ -6,8 +6,8 @@ namespace Bbone.Application;
 
 public sealed record StaffInvitationInput(string Email, string Name, string Role, Guid[] ClinicIds);
 public sealed record InvitationEnrollmentInput(string Token);
-public sealed record InvitationEnrollment(string Secret,string Uri);
-public sealed record InvitationAcceptInput(string Token, string Password, string TotpCode);
+public sealed record InvitationEnrollment(string? Secret, string? Uri, bool RequiresMfa);
+public sealed record InvitationAcceptInput(string Token, string Password, string? TotpCode);
 
 public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITokenIssuer tokens,
     IPasswordService passwords, ISecretCipher cipher, ITotp totp, ApplicationOperations operations, TimeProvider clock)
@@ -50,17 +50,18 @@ public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITok
     public async Task<InvitationEnrollment> EnrollAsync(InvitationEnrollmentInput request, CancellationToken cancellationToken)
     {
         var (_, user) = await ValidateAsync(request.Token, cancellationToken);
+        if (user.Role == Roles.Admin) return new(null, null, false);
         if (user.MfaSecret.Length == 0) user.MfaSecret = cipher.Protect(totp.NewSecret());
         await database.SaveChangesAsync(cancellationToken);
         var secret = cipher.Unprotect(user.MfaSecret);
-        return new(secret, "otpauth://totp/BBONE:" + Uri.EscapeDataString(user.Email) + "?secret=" + secret + "&issuer=BBONE&algorithm=SHA1&digits=6&period=30");
+        return new(secret, "otpauth://totp/BBONE:" + Uri.EscapeDataString(user.Email) + "?secret=" + secret + "&issuer=BBONE&algorithm=SHA1&digits=6&period=30", true);
     }
 
     public async Task AcceptAsync(InvitationAcceptInput request, CancellationToken cancellationToken)
     {
         Guard.Against(request.Password.Length is < 16 or > 128, "INVALID_PASSWORD", "Mật khẩu nội bộ cần 16–128 ký tự.");
         var (token, user) = await ValidateAsync(request.Token, cancellationToken);
-        if (user.MfaSecret.Length == 0 || !totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, clock.GetUtcNow()))
+        if (user.Role != Roles.Admin && (user.MfaSecret.Length == 0 || request.TotpCode == null || !totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, clock.GetUtcNow())))
         {
             user.FailedLogins++;
             if (user.FailedLogins >= 5) user.LockedUntil = clock.GetUtcNow().UtcDateTime.AddMinutes(15);
@@ -71,7 +72,8 @@ public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITok
         user.PasswordHash = passwords.Hash(user, request.Password);
         user.Active = true;
         user.Verified = true;
-        user.MfaEnabled = true;
+        user.MfaEnabled = user.Role != Roles.Admin;
+        if (user.Role == Roles.Admin) user.MfaSecret = "";
         user.FailedLogins = 0;
         token.UsedAt = clock.GetUtcNow().UtcDateTime;
         operations.RecordAudit("StaffInvitationAccepted", user);

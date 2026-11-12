@@ -159,10 +159,18 @@ public sealed class IdentityService(
         }
 
         Guard.Against(!user.Verified, "VERIFY_REQUIRED", "Vui lòng xác minh tài khoản.", 403);
-        if (user.MfaEnabled)
+        var context = request.RoleContext ?? user.Role;
+        Guard.Against(context != user.Role && !await database.UserRoles.AnyAsync(x => x.UserId == user.Id && x.Role == context, cancellationToken), "INVALID_ROLE_CONTEXT", "Vai trò không thuộc tài khoản.", 403);
+        var requiresMfa = options.Value.RequireMfaForPrivilegedUsers && context != Roles.Customer && user.Role != Roles.Admin && context != Roles.Admin;
+        if (user.Role == Roles.Admin || context == Roles.Admin)
         {
-            if (request.TotpCode == null
-                || !totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, timeProvider.GetUtcNow()))
+            user.MfaEnabled = false;
+            user.MfaSecret = "";
+        }
+        else if (user.MfaEnabled)
+        {
+            if (request.TotpCode == null) throw new BusinessException("MFA_REQUIRED", "Vui lòng nhập mã xác thực.", 403);
+            if (!totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, timeProvider.GetUtcNow()))
             {
                 user.FailedLogins++;
                 if (user.FailedLogins >= 5)
@@ -174,28 +182,10 @@ public sealed class IdentityService(
                 throw new BusinessException("INVALID_CREDENTIALS", "Thông tin xác thực không hợp lệ.", 401);
             }
         }
-        else
-        {
-            Guard.Against(
-                user.Role != Roles.Customer && options.Value.RequireMfaForPrivilegedUsers,
-                "MFA_ENROLLMENT_REQUIRED",
-                "Tài khoản nội bộ cần được cấp MFA trước khi đăng nhập.",
-                403
-            );
-        }
-
-        var context = request.RoleContext ?? user.Role;
         Guard.Against(
-            context != user.Role
-            && !await database.UserRoles.AnyAsync(x => x.UserId == user.Id && x.Role == context, cancellationToken),
-            "INVALID_ROLE_CONTEXT",
-            "Vai trò không thuộc tài khoản.",
-            403
-        );
-        Guard.Against(
-            context != Roles.Customer && options.Value.RequireMfaForPrivilegedUsers && !user.MfaEnabled,
-            "MFA_REQUIRED",
-            "Cần bật MFA cho vai trò nội bộ.",
+            requiresMfa && !user.MfaEnabled,
+            "MFA_ENROLLMENT_REQUIRED",
+            "Tài khoản nội bộ cần được cấp MFA trước khi đăng nhập.",
             403
         );
         user.FailedLogins = 0;
@@ -321,7 +311,7 @@ public sealed class IdentityService(
         Guard.Against(!(await RolesAsync(cancellationToken)).Contains(role), "INVALID_ROLE_CONTEXT", "Vai trò không thuộc tài khoản.", 403);
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
         Guard.Against(
-            role != Roles.Customer && options.Value.RequireMfaForPrivilegedUsers && !user.MfaEnabled,
+            role != Roles.Customer && role != Roles.Admin && user.Role != Roles.Admin && options.Value.RequireMfaForPrivilegedUsers && !user.MfaEnabled,
             "MFA_REQUIRED",
             "Cần bật MFA trước khi dùng quyền nội bộ.",
             403
@@ -339,6 +329,7 @@ public sealed class IdentityService(
     public async Task<object> BeginMfaAsync(string password, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
+        Guard.Against(user.Role == Roles.Admin || actor.Is(Roles.Admin), "MFA_NOT_REQUIRED", "Tài khoản quản trị không cần MFA.", 409);
         Guard.Against(user.MfaEnabled, "MFA_ALREADY_ENABLED", "MFA đã bật.", 409);
         Guard.Against(!passwords.Verify(user, password), "INVALID_CREDENTIALS", "Xác thực không hợp lệ.", 401);
         var secret = totp.NewSecret();
@@ -355,6 +346,7 @@ public sealed class IdentityService(
     public async Task ConfirmMfaAsync(string code, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
+        Guard.Against(user.Role == Roles.Admin || actor.Is(Roles.Admin), "MFA_NOT_REQUIRED", "Tài khoản quản trị không cần MFA.", 409);
         Guard.Against(
             user.MfaEnabled || user.MfaSecret.Length == 0
             || !totp.Verify(cipher.Unprotect(user.MfaSecret), code, timeProvider.GetUtcNow()),

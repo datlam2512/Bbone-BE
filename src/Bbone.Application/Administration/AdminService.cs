@@ -72,6 +72,11 @@ public sealed class AdminService(IBboneDb database, IActor actor, ApplicationOpe
         }
 
         user.Role = request.Role;
+        if (user.Role == Roles.Admin)
+        {
+            user.MfaEnabled = false;
+            user.MfaSecret = "";
+        }
         user.Active = request.Active;
         user.CanExport = request.CanExport;
         database.ClinicGrants.RemoveRange(await database.ClinicGrants.Where(x => x.UserId == id).ToListAsync(cancellationToken));

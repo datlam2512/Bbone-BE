@@ -56,6 +56,7 @@ public sealed class SessionJwtBearerEvents(IBboneDb database, IOptions<BusinessO
         }
 
         var requiresMfa = businessOptions.Value.RequireMfaForPrivilegedUsers
+        && account.Role != Roles.Admin && activeRole != Roles.Admin
         && (account.Role != Roles.Customer || activeRole != Roles.Customer);
         if (requiresMfa && !account.MfaEnabled)
         {

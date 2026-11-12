@@ -22,13 +22,10 @@ public static class DatabaseInitialization
 
         var email = app.Configuration["Bootstrap:Email"]?.Trim().ToLowerInvariant();
         var password = app.Configuration["Bootstrap:Password"];
-        var totpSecret = app.Configuration["Bootstrap:TotpSecret"]?.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(email) || !System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email)
             throw new InvalidOperationException("Bootstrap:Email must be a valid email address.");
         if (string.IsNullOrEmpty(password) || password.Length < 16 || password.Length > 128)
             throw new InvalidOperationException("Bootstrap:Password must contain 16 to 128 characters.");
-        if (string.IsNullOrEmpty(totpSecret) || totpSecret.Length != 32 || totpSecret.Any(c => !"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".Contains(c)))
-            throw new InvalidOperationException("Bootstrap:TotpSecret must be a 32-character Base32 TOTP secret.");
 
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BboneDbContext>();
@@ -43,8 +40,8 @@ public static class DatabaseInitialization
             Name = "BBONE Administrator",
             Role = Roles.Admin,
             Verified = true,
-            MfaEnabled = true,
-            MfaSecret = scope.ServiceProvider.GetRequiredService<ISecretCipher>().Protect(totpSecret)
+            MfaEnabled = false,
+            MfaSecret = ""
         };
         user.PasswordHash = scope.ServiceProvider.GetRequiredService<IPasswordService>().Hash(user, password);
         db.Users.Add(user);
@@ -95,13 +92,6 @@ public static class DatabaseInitialization
                     Verified = true
                 };
                 user.PasswordHash = scope.ServiceProvider.GetRequiredService<IPasswordService>().Hash(user, password);
-                var mfa = app.Configuration["Bootstrap:TotpSecret"];
-                if (!string.IsNullOrWhiteSpace(mfa))
-                {
-                    user.MfaSecret = scope.ServiceProvider.GetRequiredService<ISecretCipher>().Protect(mfa);
-                    user.MfaEnabled = true;
-                }
-
                 db.Users.Add(user);
                 await db.SaveChangesAsync();
             }
