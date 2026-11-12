@@ -14,6 +14,11 @@ if (await app.ApplyRequestedMigrationsAsync())
 {
     return;
 }
+// A separate, explicitly enabled one-shot job can create the first Production admin.
+if (await app.CreateProductionAdminIfRequestedAsync())
+{
+    return;
+}
 
 app.UseBbonePipeline();
 app.MapBboneRoutes();
