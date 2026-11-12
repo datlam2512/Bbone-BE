@@ -161,33 +161,8 @@ public sealed class IdentityService(
         Guard.Against(!user.Verified, "VERIFY_REQUIRED", "Vui lòng xác minh tài khoản.", 403);
         var context = request.RoleContext ?? user.Role;
         Guard.Against(context != user.Role && !await database.UserRoles.AnyAsync(x => x.UserId == user.Id && x.Role == context, cancellationToken), "INVALID_ROLE_CONTEXT", "Vai trò không thuộc tài khoản.", 403);
-        var requiresMfa = options.Value.RequireMfaForPrivilegedUsers && context != Roles.Customer && user.Role != Roles.Admin && context != Roles.Admin;
-        if (user.Role == Roles.Admin || context == Roles.Admin)
-        {
-            user.MfaEnabled = false;
-            user.MfaSecret = "";
-        }
-        else if (user.MfaEnabled)
-        {
-            if (request.TotpCode == null) throw new BusinessException("MFA_REQUIRED", "Vui lòng nhập mã xác thực.", 403);
-            if (!totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, timeProvider.GetUtcNow()))
-            {
-                user.FailedLogins++;
-                if (user.FailedLogins >= 5)
-                {
-                    user.LockedUntil = now.AddMinutes(15);
-                }
-
-                await database.SaveChangesAsync(cancellationToken);
-                throw new BusinessException("INVALID_CREDENTIALS", "Thông tin xác thực không hợp lệ.", 401);
-            }
-        }
-        Guard.Against(
-            requiresMfa && !user.MfaEnabled,
-            "MFA_ENROLLMENT_REQUIRED",
-            "Tài khoản nội bộ cần được cấp MFA trước khi đăng nhập.",
-            403
-        );
+        user.MfaEnabled = false;
+        user.MfaSecret = "";
         user.FailedLogins = 0;
         user.LockedUntil = null;
         var result = Issue(user, context);
@@ -310,12 +285,6 @@ public sealed class IdentityService(
     {
         Guard.Against(!(await RolesAsync(cancellationToken)).Contains(role), "INVALID_ROLE_CONTEXT", "Vai trò không thuộc tài khoản.", 403);
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
-        Guard.Against(
-            role != Roles.Customer && role != Roles.Admin && user.Role != Roles.Admin && options.Value.RequireMfaForPrivilegedUsers && !user.MfaEnabled,
-            "MFA_REQUIRED",
-            "Cần bật MFA trước khi dùng quyền nội bộ.",
-            403
-        );
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         var old = Guard.Found(await database.Sessions.FindAsync([actor.SessionId], cancellationToken));
         old.RevokedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -329,34 +298,13 @@ public sealed class IdentityService(
     public async Task<object> BeginMfaAsync(string password, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
-        Guard.Against(user.Role == Roles.Admin || actor.Is(Roles.Admin), "MFA_NOT_REQUIRED", "Tài khoản quản trị không cần MFA.", 409);
-        Guard.Against(user.MfaEnabled, "MFA_ALREADY_ENABLED", "MFA đã bật.", 409);
-        Guard.Against(!passwords.Verify(user, password), "INVALID_CREDENTIALS", "Xác thực không hợp lệ.", 401);
-        var secret = totp.NewSecret();
-        user.MfaSecret = cipher.Protect(secret);
-        operations.RecordAudit("MfaEnrollmentStarted", user);
-        await database.SaveChangesAsync(cancellationToken);
-        return new
-        {
-            secret,
-            uri = "otpauth://totp/BBONE:" + Uri.EscapeDataString(user.Email) + "?secret=" + secret + "&issuer=BBONE&algorithm=SHA1&digits=6&period=30"
-        };
+        throw new BusinessException("MFA_DISABLED", "MFA đã được tắt.", 410);
     }
 
     public async Task ConfirmMfaAsync(string code, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
-        Guard.Against(user.Role == Roles.Admin || actor.Is(Roles.Admin), "MFA_NOT_REQUIRED", "Tài khoản quản trị không cần MFA.", 409);
-        Guard.Against(
-            user.MfaEnabled || user.MfaSecret.Length == 0
-            || !totp.Verify(cipher.Unprotect(user.MfaSecret), code, timeProvider.GetUtcNow()),
-            "INVALID_MFA",
-            "Mã MFA không hợp lệ."
-        );
-        user.MfaEnabled = true;
-        await RevokeAll(user.Id, cancellationToken);
-        operations.RecordAudit("MfaEnabled", user);
-        await database.SaveChangesAsync(cancellationToken);
+        throw new BusinessException("MFA_DISABLED", "MFA đã được tắt.", 410);
     }
 
     public async Task<UserView> MeAsync(CancellationToken cancellationToken)

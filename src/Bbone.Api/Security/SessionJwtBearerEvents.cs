@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Bbone.Api;
 /// <summary>
 /// JWT proves token integrity. The database check also enforces logout, account locks,
-/// current role membership and MFA immediately, rather than waiting for token expiry.
+/// current role membership immediately, rather than waiting for token expiry.
 /// </summary>
 public sealed class SessionJwtBearerEvents(IBboneDb database, IOptions<BusinessOptions> businessOptions, TimeProvider timeProvider) : JwtBearerEvents
 {
@@ -34,7 +34,6 @@ public sealed class SessionJwtBearerEvents(IBboneDb database, IOptions<BusinessO
             select new
             {
                 user.Role,
-                user.MfaEnabled,
                 user.CanExport,
                 session.RoleContext
             }
@@ -52,15 +51,6 @@ public sealed class SessionJwtBearerEvents(IBboneDb database, IOptions<BusinessO
             && !await database.UserRoles.AnyAsync(assignment => assignment.UserId == userId && assignment.Role == activeRole, cancellationToken))
         {
             context.Fail("Role context revoked");
-            return;
-        }
-
-        var requiresMfa = businessOptions.Value.RequireMfaForPrivilegedUsers
-        && account.Role != Roles.Admin && activeRole != Roles.Admin
-        && (account.Role != Roles.Customer || activeRole != Roles.Customer);
-        if (requiresMfa && !account.MfaEnabled)
-        {
-            context.Fail("MFA required");
             return;
         }
 

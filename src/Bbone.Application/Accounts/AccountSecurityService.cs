@@ -14,8 +14,7 @@ public sealed class AccountSecurityService(IBboneDb database, IActor actor, IPas
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
         var now = clock.GetUtcNow();
         Guard.Against(user.LockedUntil > now.UtcDateTime, "INVALID_CREDENTIALS", "Thông tin xác thực không hợp lệ.", 401);
-        var valid = passwords.Verify(user, password) && (user.Role == Roles.Admin || actor.Is(Roles.Admin) || !user.MfaEnabled ||
-            (code != null && totp.Verify(cipher.Unprotect(user.MfaSecret), code, now)));
+        var valid = passwords.Verify(user, password);
         if (!valid)
         {
             user.FailedLogins++;

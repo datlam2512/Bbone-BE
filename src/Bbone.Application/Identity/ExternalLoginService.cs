@@ -51,8 +51,8 @@ public sealed class ExternalLoginService(IBboneDb database, IActor actor, IExter
             database.ExternalIdentities.Add(new ExternalIdentity { UserId = user.Id, Provider = provider, Subject = claims.Subject });
             database.Consents.Add(new Consent { UserId = user.Id, Purpose = "Terms", PolicyVersion = Guard.Text(request.TermsVersion, "Phiên bản điều khoản", 80), Granted = true });
         }
-        Guard.Against(!user.Active || user.Role != Roles.Customer || user.MfaEnabled || user.LockedUntil > clock.GetUtcNow().UtcDateTime,
-            "PASSWORD_LOGIN_REQUIRED", "Tài khoản này cần đăng nhập bằng mật khẩu và MFA.", 403);
+        Guard.Against(!user.Active || user.Role != Roles.Customer || user.LockedUntil > clock.GetUtcNow().UtcDateTime,
+            "PASSWORD_LOGIN_REQUIRED", "Tài khoản này cần đăng nhập bằng mật khẩu.", 403);
         challenge.UsedAt = clock.GetUtcNow().UtcDateTime;
         var refresh = tokens.RandomToken();
         var session = new Session { UserId = user.Id, RoleContext = Roles.Customer, RefreshHash = tokens.Hash(refresh), ExpiresAt = clock.GetUtcNow().UtcDateTime.AddDays(14) };
@@ -66,8 +66,7 @@ public sealed class ExternalLoginService(IBboneDb database, IActor actor, IExter
     public async Task LinkAsync(string provider, ExternalLinkInput request, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
-        Guard.Against(!passwords.Verify(user, request.Password) || (user.MfaEnabled &&
-            (request.TotpCode == null || !totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, clock.GetUtcNow()))),
+        Guard.Against(!passwords.Verify(user, request.Password),
             "INVALID_CREDENTIALS", "Thông tin xác thực không hợp lệ.", 401);
         var (challenge, claims) = await ValidateAsync(provider, request.ChallengeId, request.Nonce, request.IdToken, true, cancellationToken);
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
@@ -83,9 +82,8 @@ public sealed class ExternalLoginService(IBboneDb database, IActor actor, IExter
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
         // A known current password guarantees that removing this provider does not remove the last usable sign-in method.
-        Guard.Against(user.LockedUntil > clock.GetUtcNow().UtcDateTime || !passwords.Verify(user, request.Password) ||
-            (user.MfaEnabled && (request.TotpCode == null || !totp.Verify(cipher.Unprotect(user.MfaSecret), request.TotpCode, clock.GetUtcNow()))),
-            "REAUTHENTICATION_REQUIRED", "Cần xác thực mật khẩu hiện tại/MFA; nếu chưa có mật khẩu hãy khôi phục trước.", 401);
+        Guard.Against(user.LockedUntil > clock.GetUtcNow().UtcDateTime || !passwords.Verify(user, request.Password),
+            "REAUTHENTICATION_REQUIRED", "Cần xác thực mật khẩu hiện tại; nếu chưa có mật khẩu hãy khôi phục trước.", 401);
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         var identities = await database.ExternalIdentities.Where(x => x.UserId == actor.UserId && x.Provider == provider).ToListAsync(cancellationToken);
         Guard.Against(identities.Count == 0, "NOT_FOUND", "Chưa liên kết nhà cung cấp.", 404);
