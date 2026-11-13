@@ -26,14 +26,14 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
             Npgsql.PostgresException pg when pg.SqlState is "40001" or "40P01" or "23505" => (409, "TRANSACTION_CONFLICT", "Xung đột giao dịch; gửi lại với cùng Idempotency-Key."),
             Microsoft.Data.Sqlite.SqliteException sq when sq.SqliteErrorCode is 5 or 6 or 19 => (409, "TRANSACTION_CONFLICT", "Xung đột giao dịch; gửi lại với cùng Idempotency-Key."),
             DbUpdateConcurrencyException => (409, "VERSION_CONFLICT", "Dữ liệu đã thay đổi. Vui lòng tải lại hoặc gửi lại cùng Idempotency-Key."),
-            DbUpdateException => (409, "DATA_CONFLICT", "Dữ liệu xung đột hoặc vi phạm ràng buộc."),
+            DbUpdateException => (500, "DATABASE_WRITE_FAILED", "Không thể lưu dữ liệu. Vui lòng kiểm tra migration/schema và mã hỗ trợ."),
             System.Text.Json.JsonException or BadHttpRequestException or FormatException or ArgumentException => (400, "INVALID_REQUEST", "Dữ liệu gửi lên không hợp lệ."),
             OperationCanceledException when cancellationToken.IsCancellationRequested => (499, "REQUEST_CANCELLED", "Yêu cầu đã hủy."),
             _ => (500, "INTERNAL_ERROR", "Có lỗi hệ thống. Vui lòng cung cấp mã hỗ trợ.")
         };
         if (status == 500)
         {
-            logger.LogError("Request failed {ErrorType} {CorrelationId}", ex.GetType().Name, httpContext.TraceIdentifier);
+            logger.LogError(ex, "Request failed with status {Status} {ErrorType} {CorrelationId}", status, ex.GetType().Name, httpContext.TraceIdentifier);
         }
 
         httpContext.Response.StatusCode = status;
