@@ -28,7 +28,7 @@ public static class PublicImageEndpoints
             Guard.Against(!context.Request.HasFormContentType, "MULTIPART_REQUIRED", "Gửi multipart/form-data với trường file.");
             var form = await context.Request.ReadFormAsync(cancellationToken);
             Guard.Against(form.Files.Count != 1 || form.Files.GetFile("file") == null, "IMAGE_REQUIRED", "Chọn một ảnh để tải lên.");
-            return Results.Ok(await store.SaveAsync(form.Files.GetFile("file")!, cancellationToken));
+            return Results.Ok(await store.SaveAsync(form.Files.GetFile("file")!, kind, cancellationToken));
         }).RequireAuthorization().Accepts<AttachmentUploadForm>("multipart/form-data").WithTags("Admin / Public images");
     }
 

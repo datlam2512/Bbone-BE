@@ -27,6 +27,7 @@ public static class ServiceRegistration
         builder.Logging.ClearProviders();
         builder.Logging.AddJsonConsole();
         builder.Services.AddProblemDetails();
+        builder.Services.AddHttpClient();
         builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.Services.ConfigureHttpJsonOptions(o =>
             {

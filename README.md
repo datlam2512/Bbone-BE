@@ -80,6 +80,9 @@ Cors__Origins__0=https://<your-frontend>.vercel.app
 AllowedHosts=<your-api-host>.onrender.com
 DataProtection__KeyPath=/app/.data/keys
 PublicMedia__Root=/app/.data/public-media
+SupabaseStorage__Url=https://<project-ref>.supabase.co
+SupabaseStorage__Bucket=public-media
+SupabaseStorage__SecretKey=<server-side secret key>
 Payments__Mode=VietQrSimulation
 Payments__AllowSimulationInProduction=true
 ```

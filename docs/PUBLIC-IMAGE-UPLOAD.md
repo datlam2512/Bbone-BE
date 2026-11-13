@@ -1,31 +1,30 @@
 # Upload ảnh danh mục
 
-## Dùng trong admin
+## Luồng upload
 Vào Sản phẩm, Phòng khám hoặc Nội dung → Thêm mới/Chỉnh sửa → Tải ảnh lên/Thay ảnh → chọn tệp → chờ xem trước → Lưu thay đổi.
 
 - JPG, PNG hoặc WebP, tối đa 5 MB; tối đa 8192 pixel mỗi chiều và 20 megapixel.
-- Ảnh hợp lệ được giải mã, chuẩn hóa hướng EXIF, bỏ metadata, giảm cạnh dài còn tối đa 2560 pixel và xuất WebP.
-- Upload chưa tự sửa bản ghi. Đóng biểu mẫu trước khi lưu giữ nguyên ảnh đang dùng; tệp đã tải có thể vẫn tồn tại nhưng chưa được gắn vào bản ghi.
-- Ảnh là tài nguyên công khai. Không tải hồ sơ sức khỏe hay giấy tờ riêng tư ở đây. Chức năng bằng chứng riêng tư vẫn dùng luồng riêng.
-- Bài viết đã công bố: thay ảnh tạo bản sửa theo quy trình duyệt hiện có; không tự thay ảnh đang công khai.
-- Thay ảnh cơ sở cập nhật ảnh đầu trong ClinicProfile và giữ nguyên các ảnh gallery còn lại, giới thiệu, tiện ích, giờ mở cửa và chính sách. Clinic/profile version đều được kiểm tra khi lưu.
+- Backend giải mã ảnh, chuẩn hóa hướng EXIF, bỏ metadata, giảm cạnh dài còn tối đa 2560 pixel, rồi xuất WebP.
+- Mỗi lần upload tạo object mới trong Supabase Storage theo đường dẫn `products/{id}.webp`, `clinics/{id}.webp` hoặc `articles/{id}.webp`.
+- Backend ghi URL công khai cùng loại ảnh, bucket, object path, kích thước, người upload và thời gian vào bảng PostgreSQL `PublicImages`. Khi biểu mẫu danh mục được lưu, URL cũng được gắn vào sản phẩm, bài viết hoặc hồ sơ phòng khám.
+- Ảnh danh mục là tài nguyên công khai. Không tải hồ sơ sức khỏe hay giấy tờ riêng tư ở đây. Bằng chứng riêng tư tiếp tục dùng luồng attachment riêng.
+- Lời mời nhân viên và chính sách bài viết vẫn giữ quy trình hiện tại.
 
-## API và lưu trữ
+## Cấu hình Supabase
+1. Trong Supabase Storage, tạo bucket công khai tên `public-media` (hoặc tên đặt trong cấu hình). Bucket cần public read để trình duyệt hiển thị URL; thao tác upload vẫn do backend xác thực.
+2. Trên Render API đặt các biến:
+   - `SupabaseStorage__Url` — Project URL, ví dụ `https://<project-ref>.supabase.co`.
+   - `SupabaseStorage__Bucket` — `public-media` hoặc bucket đã tạo.
+   - `SupabaseStorage__SecretKey` — secret key server-side (`sb_secret_...`). Có thể dùng `SupabaseStorage__ServiceRoleKey` nếu đang dùng `service_role` JWT cũ.
+3. Không đặt secret key trong frontend, không commit vào appsettings, và không gửi key ra response.
+4. Áp migration `20261114103000_PublicImages` lên PostgreSQL trước khi upload ảnh. Dùng migration job hiện có (`Migrate=true` / `--Migrate=true`) hoặc pipeline migration của Render.
+
+Backend gọi Supabase Storage REST API bằng POST tới `/storage/v1/object/{bucket}/{path}`. Ảnh hiển thị qua public object URL của Supabase; frontend lưu URL trả về vào trường `imageUrl`, `coverImageUrl` hoặc gallery khi bấm Lưu.
+
+## API
 - POST `/api/v1/admin/media/products|clinics|articles`, multipart/form-data với một trường `file`.
-- Response: `{url,width,height,size,contentType}`. Gán URL trả về vào imageUrl/coverImageUrl khi lưu danh mục.
-- GET `/media/uploads/{id}.webp`: nội dung WebP đã được xử lý, tên ngẫu nhiên, không dùng tên tệp từ trình duyệt.
+- Response: `{url,width,height,size,contentType}`. URL là link công khai Supabase.
+- GET `/api/v1/admin/media` đọc thư viện từ bảng `PublicImages`; ảnh cũ trên ổ đĩa được trả thêm để tương thích.
+- Ảnh được lưu trữ (archive) sẽ ẩn khỏi thư viện; object Supabase và URL đã gắn vào bản ghi được giữ lại để tránh hỏng liên kết lịch sử.
 - Quyền: products = Admin/Commerce; clinics = Admin; articles = Admin/Editor/Doctor.
-- Mặc định tệp lưu tại `src/Bbone.Api/.data/public-media`; có thể cấu hình `PublicMedia:Root`.
-- PostgreSQL lưu đường dẫn ảnh trong Product/Article/ClinicProfile; không lưu binary ảnh vào database. Không cần migration mới.
-- scripts/backup.ps1 đã sao lưu thêm thư mục public-media mặc định. Khi dùng root khác hoặc nhiều instance, phải dùng storage chung và đưa root đó vào quy trình backup/restore.
-- Production reverse proxy cần chuyển tiếp `/media/` đến backend, hoặc cấu hình VITE_MEDIA_BASE_URL phù hợp. Vite dev đã có proxy này.
-
-## Kiểm tra 10/11/2026
-- 138/138 test backend trên PostgreSQL; có kiểm tra MIME giả, SVG, dữ liệu hỏng, dung lượng, quyền upload, lưu ảnh sản phẩm/bài viết và bảo toàn hồ sơ cơ sở/concurrency.
-- 15/15 test frontend; lint/build thành công. Astryx doctor 0 fail, 3 cảnh báo môi trường có sẵn.
-- Đã upload, lưu và mở lại ảnh sản phẩm DEMO-DRAFT qua giao diện. Nội dung sản phẩm và trạng thái công khai không đổi.
-
-## Thư viện
-Ảnh được xử lý bằng SkiaSharp 3.119.4 và native assets tương ứng:
-https://learn.microsoft.com/en-us/dotnet/api/skiasharp.skcodec
-https://mono.github.io/SkiaSharp/docs/releases/3.119.4.html
+- `/media/uploads/{id}.webp` còn phục vụ các ảnh cũ trên ổ đĩa. Ảnh mới không cần proxy `/media` qua Render.

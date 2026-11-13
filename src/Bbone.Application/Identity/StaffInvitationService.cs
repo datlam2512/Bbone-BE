@@ -49,7 +49,7 @@ public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITok
 
     public async Task<InvitationEnrollment> EnrollAsync(InvitationEnrollmentInput request, CancellationToken cancellationToken)
     {
-        var (_, user) = await ValidateAsync(request.Token, cancellationToken);
+        _ = await ValidateAsync(request.Token, cancellationToken);
         return new(null, null, false);
     }
 

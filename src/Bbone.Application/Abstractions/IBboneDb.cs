@@ -10,6 +10,7 @@ public interface IBboneDb
     DbSet<ExternalIdentity> ExternalIdentities { get; }
     DbSet<ExternalChallenge> ExternalChallenges { get; }
     DbSet<PrivateAttachment> PrivateAttachments { get; }
+    DbSet<PublicImage> PublicImages { get; }
     DbSet<User> Users { get; }
 
     DbSet<UserRole> UserRoles { get; }

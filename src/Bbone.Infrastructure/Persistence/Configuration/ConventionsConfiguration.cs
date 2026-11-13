@@ -7,6 +7,16 @@ internal static partial class BboneModelConfiguration
 {
     private static void ConfigureConventions(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PublicImage>().HasKey(x => x.Id);
+        modelBuilder.Entity<PublicImage>().Property(x => x.Version).IsConcurrencyToken();
+        modelBuilder.Entity<PublicImage>().HasIndex(x => new { x.Bucket, x.ObjectPath }).IsUnique();
+        modelBuilder.Entity<PublicImage>().HasIndex(x => new { x.Archived, x.CreatedAt });
+        modelBuilder.Entity<PublicImage>().Property(x => x.Bucket).HasMaxLength(120);
+        modelBuilder.Entity<PublicImage>().Property(x => x.ObjectPath).HasMaxLength(600);
+        modelBuilder.Entity<PublicImage>().Property(x => x.Url).HasMaxLength(1200);
+        modelBuilder.Entity<PublicImage>().Property(x => x.Kind).HasMaxLength(32);
+        modelBuilder.Entity<PublicImage>().Property(x => x.ContentType).HasMaxLength(100);
+
         modelBuilder.Entity<User>().HasKey(x => x.Id);
         modelBuilder.Entity<User>().Property(x => x.Version).IsConcurrencyToken();
         modelBuilder.Entity<Session>().HasKey(x => x.Id);

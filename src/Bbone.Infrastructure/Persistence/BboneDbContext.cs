@@ -13,6 +13,7 @@ public sealed class BboneDbContext(DbContextOptions<BboneDbContext> options) : D
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
     public DbSet<ExternalChallenge> ExternalChallenges => Set<ExternalChallenge>();
     public DbSet<PrivateAttachment> PrivateAttachments => Set<PrivateAttachment>();
+    public DbSet<PublicImage> PublicImages => Set<PublicImage>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Session> Sessions => Set<Session>();
