@@ -20,10 +20,7 @@ public static class ExternalIdentityEndpoints
             .RequireAuthorization(ApiPolicies.Admin).WithTags("Admin / Accounts");
         api.MapPost("/auth/invitations/enroll", async (InvitationEnrollmentInput request, StaffInvitationService service, CancellationToken cancellationToken) => {
             var enrollment = await service.EnrollAsync(request,cancellationToken);
-            if (!enrollment.RequiresMfa) return Results.Ok(new { enrollment.RequiresMfa });
-            using var data = QRCoder.QRCodeGenerator.GenerateQrCode(enrollment.Uri,QRCoder.QRCodeGenerator.ECCLevel.Q);
-            using var renderer = new QRCoder.SvgQRCode(data);
-            return Results.Ok(new {enrollment.Secret,enrollment.Uri,enrollment.RequiresMfa,QrSvg=renderer.GetGraphic(5)});
+            return Results.Ok(new { enrollment.RequiresMfa });
         }).RequireRateLimiting("auth").WithTags("Identity");
         api.MapPost("/auth/invitations/accept", async (InvitationAcceptInput request, StaffInvitationService service, CancellationToken cancellationToken) =>
         { await service.AcceptAsync(request, cancellationToken); return Results.NoContent(); }).RequireRateLimiting("auth").WithTags("Identity");
