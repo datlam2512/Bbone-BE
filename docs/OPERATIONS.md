@@ -4,7 +4,7 @@
 
 JWT SigningKey tối thiểu 48 byte qua secret store; không commit. Production yêu cầu KeyPath Data Protection bền vững, quyền tệp tối thiểu và mã hóa key ring bằng KMS/certificate/OS phù hợp hạ tầng. KeyPath chỉ là nơi lưu, bản hiện tại chưa tự tích hợp KMS; volume `/keys` trong compose phải được cấp quyền cho user container và bảo vệ trước triển khai. Xoay JWT key hiện làm mất hiệu lực token đang hoạt động; kế hoạch nhiều key/kid là hạng mục triển khai tiếp.
 
-MFA đã được tắt cho mọi vai trò. Tài khoản dùng email/mật khẩu để đăng nhập và xác thực lại. Tài khoản mới đăng ký là Customer; admin chỉ đổi vai trò tài khoản khác. Admin không được mặc định đọc hồ sơ chuyên môn hoặc duyệt tiền; Finance riêng. Mỗi tài khoản có vai trò chính, các vai trò bổ sung và nhiều cơ sở; phiên chỉ hoạt động trong một role context. Chuyển context tạo phiên mới và thu hồi phiên cũ. Quyền Export được cấp riêng, không có chỉ vì là Admin.
+MFA không được yêu cầu với tài khoản nội bộ; nhân viên dùng email/mật khẩu để đăng nhập và xác thực lại. Khách hàng vẫn có thể bật MFA cho tài khoản của họ. Tài khoản mới đăng ký là Customer; admin chỉ đổi vai trò tài khoản khác. Admin không được mặc định đọc hồ sơ chuyên môn hoặc duyệt tiền; Finance riêng. Mỗi tài khoản có vai trò chính, các vai trò bổ sung và nhiều cơ sở; phiên chỉ hoạt động trong một role context. Chuyển context tạo phiên mới và thu hồi phiên cũ. Quyền Export được cấp riêng, không có chỉ vì là Admin.
 
 Hồ sơ đã ký không được sửa đè tại persistence. Audit không có API sửa/xóa; trước production cần bổ sung kho log chống can thiệp/WORM và chính sách lưu trữ ngoài quyền database API. Mã hóa volume/database và bảo vệ backup là trách nhiệm hạ tầng, không được xem như đã có chỉ nhờ repository này.
 
