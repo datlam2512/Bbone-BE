@@ -10,7 +10,7 @@ public sealed record InvitationEnrollment(string? Secret, string? Uri, bool Requ
 public sealed record InvitationAcceptInput(string Token, string Password, string? TotpCode);
 
 public sealed class StaffInvitationService(IBboneDb database, IActor actor, ITokenIssuer tokens,
-    IPasswordService passwords, ISecretCipher cipher, ITotp totp, ApplicationOperations operations, TimeProvider clock)
+    IPasswordService passwords, ApplicationOperations operations, TimeProvider clock)
 {
     public async Task<object> InviteAsync(StaffInvitationInput request, CancellationToken cancellationToken)
     {

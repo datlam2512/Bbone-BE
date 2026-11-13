@@ -93,20 +93,5 @@ public static class IdentityEndpoints
         )
             .RequireAuthorization();
 
-        auth.MapPost(
-            "/mfa/enroll",
-            (MfaStart request, IdentityService service, CancellationToken cancellationToken) => service.BeginMfaAsync(request.Password, cancellationToken)
-        )
-            .RequireAuthorization();
-
-        auth.MapPost(
-            "/mfa/confirm",
-            async (MfaConfirm request, IdentityService service, CancellationToken cancellationToken) =>
-            {
-                await service.ConfirmMfaAsync(request.Code, cancellationToken);
-                return Results.NoContent();
-            }
-        )
-            .RequireAuthorization();
     }
 }

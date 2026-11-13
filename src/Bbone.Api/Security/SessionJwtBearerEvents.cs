@@ -3,14 +3,13 @@ using Bbone.Application;
 using Bbone.Domain;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Bbone.Api;
 /// <summary>
 /// JWT proves token integrity. The database check also enforces logout, account locks,
 /// current role membership immediately, rather than waiting for token expiry.
 /// </summary>
-public sealed class SessionJwtBearerEvents(IBboneDb database, IOptions<BusinessOptions> businessOptions, TimeProvider timeProvider) : JwtBearerEvents
+public sealed class SessionJwtBearerEvents(IBboneDb database, TimeProvider timeProvider) : JwtBearerEvents
 {
     public override async Task TokenValidated(TokenValidatedContext context)
     {

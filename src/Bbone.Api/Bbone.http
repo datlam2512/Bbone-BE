@@ -13,7 +13,7 @@ GET http://localhost:5080/openapi/v1.json
 POST {{base}}/auth/login
 Content-Type: application/json
 
-{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD","totpCode":null}
+{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD"}
 
 ### Profile
 GET {{base}}/me/

@@ -7,16 +7,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Bbone.Application;
 
 public sealed class AccountSecurityService(IBboneDb database, IActor actor, IPasswordService passwords,
-    ITokenIssuer tokens, ISecretCipher cipher, ITotp totp, ApplicationOperations operations, TimeProvider clock)
+    ITokenIssuer tokens, ISecretCipher cipher, ApplicationOperations operations, TimeProvider clock)
 {
     private async Task<User> VerifyAsync(string password, string? code, CancellationToken cancellationToken)
     {
         var user = Guard.Found(await database.Users.FindAsync([actor.UserId], cancellationToken));
         var now = clock.GetUtcNow();
         Guard.Against(user.LockedUntil > now.UtcDateTime, "INVALID_CREDENTIALS", "Thông tin xác thực không hợp lệ.", 401);
-        var requiresMfa = user.Role == Roles.Customer && actor.Role == Roles.Customer && user.MfaEnabled;
-        var valid = passwords.Verify(user, password) && (!requiresMfa ||
-            (code != null && totp.Verify(cipher.Unprotect(user.MfaSecret), code, now)));
+        var valid = passwords.Verify(user, password);
         if (!valid)
         {
             user.FailedLogins++;
