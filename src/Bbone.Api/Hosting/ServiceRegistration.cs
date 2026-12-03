@@ -75,6 +75,7 @@ public static class ServiceRegistration
         services.AddScoped<PrescriptionService>();
         services.AddScoped<CareService>();
         services.AddScoped<SymptomCheckService>();
+        services.AddScoped<HealthAssistantService>();
         services.AddScoped<AdminService>();
     }
 }

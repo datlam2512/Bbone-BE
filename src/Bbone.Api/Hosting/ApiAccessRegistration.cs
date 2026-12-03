@@ -36,6 +36,10 @@ public static class ApiAccessRegistration
                         }
                     )
                 );
+                // Each chat message runs a model generation: keep it far below the global API limit.
+                o.AddPolicy("health-assistant", context => RateLimitPartition.GetFixedWindowLimiter(
+                    context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
                 o.AddPolicy(
                     "webhooks",
                     httpContext => RateLimitPartition.GetFixedWindowLimiter(

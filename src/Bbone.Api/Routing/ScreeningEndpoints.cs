@@ -14,6 +14,14 @@ public static class ScreeningEndpoints
         api.MapGet("/screening/check/results", (int? page, int? size, SymptomCheckService service, CancellationToken cancellationToken) =>
             service.HistoryAsync(Pagination(page, size), cancellationToken)).RequireAuthorization();
 
+        // AI chat on top of the questionnaire. Anonymous like /assess; nothing is stored.
+        api.MapGet("/screening/assistant/status", (HealthAssistantService service) => new { available = service.Available, disclaimer = HealthAssistantService.Disclaimer })
+            .WithTags("Symptom assistant");
+        api.MapPost("/screening/assistant/messages", (HealthAssistantInput request, HealthAssistantService service, CancellationToken cancellationToken) =>
+            service.ReplyAsync(request, cancellationToken))
+            .RequireRateLimiting("health-assistant")
+            .WithTags("Symptom assistant");
+
         api.MapGet(
             "/screening/definitions/{region}",
             (string region, CareService service, CancellationToken cancellationToken) => service.DefinitionAsync(region, cancellationToken)

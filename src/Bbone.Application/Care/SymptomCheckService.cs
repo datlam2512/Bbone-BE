@@ -97,16 +97,7 @@ public sealed class SymptomCheckService(IBboneDb database, IActor actor, ISecret
         operations.ExecuteOnceAsync("save-symptom-check", key, request, async () =>
         {
             Guard.Against(!request.Consent, "CONSENT_REQUIRED", "Cần đồng ý lưu kết quả vào hồ sơ.", 403);
-            Guard.Text(request.ClaimToken, "Mã lưu kết quả", 30000);
-            SymptomCheckSnapshot snapshot;
-            try
-            {
-                var payload = cipher.Unprotect(request.ClaimToken);
-                Guard.Against(!payload.StartsWith("symptom-check:v1:", StringComparison.Ordinal), "INVALID_CLAIM", "Mã không thuộc kết quả kiểm tra triệu chứng.");
-                snapshot = JsonSerializer.Deserialize<SymptomCheckSnapshot>(payload[17..], Json)!;
-            }
-            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or JsonException or FormatException)
-            { throw new BusinessException("INVALID_CLAIM", "Mã lưu kết quả không hợp lệ."); }
+            var snapshot = ReadClaim(cipher, request.ClaimToken);
             Guard.Against(snapshot == null || snapshot.ExpiresAt <= clock.GetUtcNow().UtcDateTime, "CLAIM_EXPIRED", "Kết quả đã hết hạn lưu. Vui lòng kiểm tra lại.", 410);
             var previous = await database.SymptomCheckRecords.FindAsync([snapshot!.Id], cancellationToken);
             if (previous != null)
@@ -121,6 +112,20 @@ public sealed class SymptomCheckService(IBboneDb database, IActor actor, ISecret
             operations.RecordAudit("SymptomCheckSaved", record);
             return record;
         }, cancellationToken);
+
+    /// <summary>Decrypts an assessment claim. Throws INVALID_CLAIM for tampered or foreign tokens; expiry is the caller's rule.</summary>
+    internal static SymptomCheckSnapshot? ReadClaim(ISecretCipher cipher, string claimToken)
+    {
+        Guard.Text(claimToken, "Mã lưu kết quả", 30000);
+        try
+        {
+            var payload = cipher.Unprotect(claimToken);
+            Guard.Against(!payload.StartsWith("symptom-check:v1:", StringComparison.Ordinal), "INVALID_CLAIM", "Mã không thuộc kết quả kiểm tra triệu chứng.");
+            return JsonSerializer.Deserialize<SymptomCheckSnapshot>(payload[17..], Json);
+        }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or JsonException or FormatException)
+        { throw new BusinessException("INVALID_CLAIM", "Mã lưu kết quả không hợp lệ."); }
+    }
 
     public Task<Paged<SymptomCheckRecord>> HistoryAsync(PageRequest page, CancellationToken cancellationToken) =>
         database.SymptomCheckRecords.AsNoTracking().Where(x => x.UserId == actor.UserId).OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).PageAsync(page, cancellationToken);
