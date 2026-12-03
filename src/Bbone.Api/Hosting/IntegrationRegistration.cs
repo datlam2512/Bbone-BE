@@ -58,9 +58,47 @@ public static class IntegrationRegistration
         builder.Services.AddHttpClient("notifications", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         builder.Services.AddScoped<IMessageTransport, TransactionalMessageDispatcher>();
+        AddHealthAssistant(builder);
         if (!builder.Environment.IsEnvironment("Testing"))
         {
             builder.Services.AddHostedService<MaintenanceWorker>();
+        }
+    }
+
+    private static void AddHealthAssistant(WebApplicationBuilder builder)
+    {
+        var section = builder.Configuration.GetSection("HealthAssistant");
+        builder.Services.Configure<HealthAssistantOptions>(section);
+        var settings = section.Get<HealthAssistantOptions>() ?? new HealthAssistantOptions();
+        builder.Services.AddSingleton(builder.Configuration.GetSection("HealthKnowledge").Get<HealthKnowledgeOptions>() ?? new HealthKnowledgeOptions());
+        builder.Services.AddSingleton<HealthKnowledgeIndex>();
+        builder.Services.AddScoped<HealthKnowledgeRetriever>();
+        builder.Services.AddScoped<IHealthKnowledge>(sp => sp.GetRequiredService<HealthKnowledgeRetriever>());
+        if (settings.Provider == "Ollama")
+        {
+            if (!Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var baseUrl) || baseUrl.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException("HealthAssistant:BaseUrl must be an absolute http(s) URL.");
+            void Configure(HttpClient client)
+            {
+                client.BaseAddress = new Uri(baseUrl!.ToString().TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds + 10);
+            }
+            builder.Services.AddSingleton<HealthAssistantGate>();
+            builder.Services.AddHttpClient<IHealthAssistant, OllamaHealthAssistant>(Configure)
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            builder.Services.AddHttpClient<ITextEmbedder, OllamaTextEmbedder>(Configure)
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            if (!builder.Environment.IsEnvironment("Testing"))
+                builder.Services.AddHostedService<HealthAssistantWarmup>();
+        }
+        else if (settings.Provider == "Disabled")
+        {
+            builder.Services.AddSingleton<IHealthAssistant, DisabledHealthAssistant>();
+            builder.Services.AddSingleton<ITextEmbedder, DisabledTextEmbedder>();
+        }
+        else
+        {
+            throw new InvalidOperationException("Unsupported HealthAssistant:Provider.");
         }
     }
 }
