@@ -36,6 +36,8 @@ public sealed class HealthAssistantOptions
     public string QueryPrefix { get; set; } = "";
     public string DocumentPrefix { get; set; } = "";
     public bool WarmUpOnStart { get; set; } = true;
+    /// <summary>Site-wide model calls per UTC day; 0 = unlimited. Cloudflare defaults to 300 to protect the free quota.</summary>
+    public int DailyLimit { get; set; }
 }
 
 /// <summary>Limits parallel generations so a local GPU is not oversubscribed; extra requests fail fast with 503.</summary>

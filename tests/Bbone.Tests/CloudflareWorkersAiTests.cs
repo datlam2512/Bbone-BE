@@ -118,6 +118,27 @@ public sealed class CloudflareWorkersAiTests
     }
 
     [Fact]
+    public void Key_value_answers_are_read_as_fields_instead_of_shown()
+    {
+        var offTopic = CloudflareHealthAssistant.Parse("outOfScope: true");
+        Assert.True(offTopic.OutOfScope);
+
+        var fields = CloudflareHealthAssistant.Parse("reply: Bạn nên đi khám nếu đau kéo dài.\nurgency: Appointment\noutOfScope: false");
+        Assert.Equal("Bạn nên đi khám nếu đau kéo dài.", fields.Reply);
+        Assert.Equal("Appointment", fields.Urgency);
+        Assert.False(fields.OutOfScope);
+
+        Assert.Throws<JsonException>(() => CloudflareHealthAssistant.Parse("urgency: Information"));
+        Assert.Equal("Nghỉ ngơi và theo dõi thêm.", CloudflareHealthAssistant.Parse("Nghỉ ngơi và theo dõi thêm.").Reply);
+    }
+
+    [Theory]
+    [InlineData("outOfScope: true")]
+    [InlineData("Nên đi khám. urgency: Information")]
+    public void Leaked_format_fields_are_never_shown(string reply) =>
+        Assert.True(HealthAssistantSafety.IsForbiddenOutput(reply));
+
+    [Fact]
     public async Task Quota_exhaustion_maps_to_a_friendly_503()
     {
         var error = await Assert.ThrowsAsync<BusinessException>(() => Chat(new StubHandler(HttpStatusCode.TooManyRequests, "{}")));

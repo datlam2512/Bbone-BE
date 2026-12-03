@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Bbone.Application;
 using Bbone.Domain;
 using Microsoft.Extensions.Logging;
@@ -60,7 +61,7 @@ public static class CloudflareWorkersAi
         : new("ASSISTANT_UNAVAILABLE", "Trợ lý AI tạm thời không phản hồi. Vui lòng thử lại.", 503);
 }
 
-public sealed class CloudflareHealthAssistant(HttpClient client, HealthAssistantGate gate,
+public sealed partial class CloudflareHealthAssistant(HttpClient client, HealthAssistantGate gate,
     IOptions<HealthAssistantOptions> options, ILogger<CloudflareHealthAssistant> logger) : IHealthAssistant
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -160,10 +161,36 @@ public sealed class CloudflareHealthAssistant(HttpClient client, HealthAssistant
         content = (content ?? "").Trim();
         if (content.Contains('{')) return OllamaHealthAssistant.Parse(StripCodeFence(content));
         if (content.Length == 0) throw new JsonException("Empty model output.");
-        return new AssistantDraft(content, HealthAssistantSafety.Information, false);
+        return ParseKeyValues(content) ?? new AssistantDraft(content, HealthAssistantSafety.Information, false);
+    }
+
+    /// <summary>
+    /// Some models ignore the JSON request and answer "reply: … / urgency: … / outOfScope: true". Read those fields
+    /// instead of showing them to the user. Returns null when the text has no such fields (a normal plain answer).
+    /// </summary>
+    static AssistantDraft? ParseKeyValues(string content)
+    {
+        var reply = ReplyField().Match(content);
+        var urgency = UrgencyField().Match(content);
+        var outOfScope = OutOfScopeField().Match(content);
+        if (!reply.Success && !urgency.Success && !outOfScope.Success) return null;
+        var isOutOfScope = outOfScope.Success && outOfScope.Groups[1].Value.Equals("true", StringComparison.OrdinalIgnoreCase);
+        var text = reply.Success ? reply.Groups[1].Value.Trim().Trim('"') : "";
+        // Fields without any answer text are only usable when they mark the question as off-topic.
+        if (text.Length == 0 && !isOutOfScope) throw new JsonException("Model returned fields without a reply.");
+        return new AssistantDraft(text, urgency.Success ? urgency.Groups[1].Value : HealthAssistantSafety.Information, isOutOfScope);
     }
 
     static string StripCodeFence(string content) => content.Replace("```json", "").Replace("```", "");
+
+    [GeneratedRegex(@"""?reply""?\s*[:=]\s*(.+?)(?=\r?\n\s*""?(urgency|outOfScope)""?\s*[:=]|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex ReplyField();
+
+    [GeneratedRegex(@"""?urgency""?\s*[:=]\s*""?(Information|Appointment|Urgent|Emergency)", RegexOptions.IgnoreCase)]
+    private static partial Regex UrgencyField();
+
+    [GeneratedRegex(@"""?outOfScope""?\s*[:=]\s*""?(true|false)", RegexOptions.IgnoreCase)]
+    private static partial Regex OutOfScopeField();
 
     sealed record ChatResponse(ChatChoice[]? Choices);
     sealed record ChatChoice(ChatMessage? Message, [property: JsonPropertyName("finish_reason")] string? FinishReason);

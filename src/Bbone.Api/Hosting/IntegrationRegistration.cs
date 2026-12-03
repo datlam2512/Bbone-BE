@@ -74,6 +74,8 @@ public static class IntegrationRegistration
         builder.Services.AddSingleton<HealthKnowledgeIndex>();
         builder.Services.AddScoped<HealthKnowledgeRetriever>();
         builder.Services.AddScoped<IHealthKnowledge>(sp => sp.GetRequiredService<HealthKnowledgeRetriever>());
+        builder.Services.AddSingleton(sp => new HealthAssistantBudget(
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthAssistantOptions>>().Value.DailyLimit, TimeProvider.System));
         if (settings.Provider == "Ollama")
         {
             if (!Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var baseUrl) || baseUrl.Scheme is not ("http" or "https"))
@@ -100,6 +102,7 @@ public static class IntegrationRegistration
                 if (string.IsNullOrWhiteSpace(o.EmbeddingModel) || !o.EmbeddingModel.StartsWith('@')) o.EmbeddingModel = "@cf/baai/bge-m3";
                 // Non-reasoning multilingual model, used only if the main one fails or answers empty.
                 if (string.IsNullOrWhiteSpace(o.FallbackModel)) o.FallbackModel = "@cf/meta/llama-4-scout-17b-16e-instruct";
+                if (o.DailyLimit == 0) o.DailyLimit = 300;
             }
             CloudflareDefaults(settings);
             builder.Services.PostConfigure<HealthAssistantOptions>(CloudflareDefaults);
