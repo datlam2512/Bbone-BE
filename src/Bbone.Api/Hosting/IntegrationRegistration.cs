@@ -98,6 +98,8 @@ public static class IntegrationRegistration
             {
                 if (string.IsNullOrWhiteSpace(o.Model) || !o.Model.StartsWith('@')) o.Model = "@cf/google/gemma-4-26b-a4b-it";
                 if (string.IsNullOrWhiteSpace(o.EmbeddingModel) || !o.EmbeddingModel.StartsWith('@')) o.EmbeddingModel = "@cf/baai/bge-m3";
+                // Non-reasoning multilingual model, used only if the main one fails or answers empty.
+                if (string.IsNullOrWhiteSpace(o.FallbackModel)) o.FallbackModel = "@cf/meta/llama-4-scout-17b-16e-instruct";
             }
             CloudflareDefaults(settings);
             builder.Services.PostConfigure<HealthAssistantOptions>(CloudflareDefaults);

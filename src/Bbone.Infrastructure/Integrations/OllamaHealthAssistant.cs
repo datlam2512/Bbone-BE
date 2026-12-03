@@ -14,6 +14,8 @@ public sealed class HealthAssistantOptions
 {
     /// <summary>Disabled, Ollama (self-hosted) or Cloudflare (Workers AI).</summary>
     public string Provider { get; set; } = "Disabled";
+    /// <summary>Tried once when the main model errors or answers empty (Cloudflare). Empty disables the fallback.</summary>
+    public string FallbackModel { get; set; } = "";
     /// <summary>Cloudflare account id; Cloudflare provider only.</summary>
     public string AccountId { get; set; } = "";
     /// <summary>Cloudflare API token with Workers AI permission. Set via environment/secret store, never in appsettings.</summary>
@@ -21,7 +23,7 @@ public sealed class HealthAssistantOptions
     public string BaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "qwen3:4b";
     /// <summary>First call loads the model into memory (tens of seconds on a laptop). Keep below the web client's 60 s timeout.</summary>
-    public int TimeoutSeconds { get; set; } = 50;
+    public int TimeoutSeconds { get; set; } = 40;
     public double Temperature { get; set; } = 0.2;
     public int MaxOutputTokens { get; set; } = 400;
     public string KeepAlive { get; set; } = "30m";

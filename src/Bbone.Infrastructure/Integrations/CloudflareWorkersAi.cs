@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Bbone.Application;
 using Bbone.Domain;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,32 @@ public static class CloudflareWorkersAi
         var request = new HttpRequestMessage(HttpMethod.Post, BasePath(settings) + path) { Content = JsonContent.Create(body, options: json) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiToken);
         return request;
+    }
+
+    /// <summary>
+    /// Extracts only the numeric/short error codes from a Cloudflare error body (v4 envelope "errors" or OpenAI-style "error"),
+    /// never the messages, so logs say what went wrong without risking echoed user content.
+    /// </summary>
+    public static async Task<string> ErrorCodesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            var root = document.RootElement;
+            var codes = new List<string>();
+            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+                codes.AddRange(errors.EnumerateArray().Select(Code));
+            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+                codes.Add(Code(error));
+            return codes.Count == 0 ? "none" : string.Join(",", codes.Where(c => c.Length > 0).Take(5));
+        }
+        catch (JsonException)
+        {
+            return "unparseable";
+        }
+
+        static string Code(JsonElement item) => item.ValueKind == JsonValueKind.Object && item.TryGetProperty("code", out var code)
+            ? code.ToString() is { Length: <= 40 } text ? text : "" : "";
     }
 
     /// <summary>Quota exhaustion and throttling surface as 429; everything else is a generic outage for the user.</summary>
@@ -50,27 +77,36 @@ public sealed class CloudflareHealthAssistant(HttpClient client, HealthAssistant
         var settings = options.Value;
         if (!await gate.Slots.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken))
             throw new BusinessException("ASSISTANT_BUSY", "Trợ lý đang bận, vui lòng thử lại sau ít giây.", 503);
-        var watch = Stopwatch.StartNew();
         try
         {
-            var messages = new List<object> { new { role = "system", content = prompt.System } };
-            messages.AddRange(prompt.Turns.Select(t => new { role = t.Role, content = t.Text }));
-            // JSON mode is only offered on a few Workers AI models, so the prompt asks for JSON and Parse tolerates plain text.
-            var body = new { model = settings.Model, messages, max_tokens = settings.MaxOutputTokens, temperature = settings.Temperature };
+            // One shared deadline for every attempt, so a fallback never pushes the reply past the web client timeout.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
-            using var request = CloudflareWorkersAi.Request(settings, "chat/completions", body, Json);
-            using var response = await client.SendAsync(request, timeout.Token);
-            // Never log prompts, replies or provider bodies: they contain health information.
-            logger.LogInformation("Health assistant call finished with {Status} in {ElapsedMs} ms", (int)response.StatusCode, watch.ElapsedMilliseconds);
-            if (!response.IsSuccessStatusCode) throw CloudflareWorkersAi.Failure(response.StatusCode);
-            var payload = await response.Content.ReadFromJsonAsync<ChatResponse>(Json, timeout.Token);
-            return Parse(payload?.Choices?.FirstOrDefault()?.Message?.Content);
+            var models = new[] { settings.Model, settings.FallbackModel }
+                .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.Ordinal).ToArray();
+            BusinessException? last = null;
+            foreach (var model in models)
+            {
+                try
+                {
+                    return await AttemptAsync(model, prompt, settings, timeout.Token);
+                }
+                catch (BusinessException ex) when (ex.Code == "ASSISTANT_QUOTA")
+                {
+                    throw; // Another model draws from the same daily allowance.
+                }
+                catch (Exception ex) when (ex is BusinessException or HttpRequestException or JsonException
+                    || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested && !timeout.IsCancellationRequested))
+                {
+                    logger.LogWarning("Health assistant model {Model} failed: {Error}", model, ex is BusinessException b ? b.Code : ex.GetType().Name);
+                    last = ex as BusinessException;
+                }
+            }
+            throw last ?? new BusinessException("ASSISTANT_UNAVAILABLE", "Trợ lý AI tạm thời không phản hồi. Vui lòng thử lại.", 503);
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException
-            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Health assistant call failed after {ElapsedMs} ms: {Error}", watch.ElapsedMilliseconds, ex.GetType().Name);
+            logger.LogWarning("Health assistant timed out after {Seconds} s", settings.TimeoutSeconds);
             throw new BusinessException("ASSISTANT_UNAVAILABLE", "Trợ lý AI tạm thời không phản hồi. Vui lòng thử lại.", 503);
         }
         finally
@@ -78,6 +114,42 @@ public sealed class CloudflareHealthAssistant(HttpClient client, HealthAssistant
             gate.Slots.Release();
         }
     }
+
+    async Task<AssistantDraft> AttemptAsync(string model, AssistantPrompt prompt, HealthAssistantOptions settings, CancellationToken cancellationToken)
+    {
+        var watch = Stopwatch.StartNew();
+        var messages = new List<object> { new { role = "system", content = prompt.System } };
+        messages.AddRange(prompt.Turns.Select(t => new { role = t.Role, content = t.Text }));
+        // JSON mode is only offered on a few Workers AI models, so the prompt asks for JSON and Parse tolerates plain text.
+        // Reasoning models spend output tokens before answering; too small a cap leaves the answer empty.
+        var body = new { model, messages, max_tokens = Math.Max(settings.MaxOutputTokens, 1024), temperature = settings.Temperature };
+        using var request = CloudflareWorkersAi.Request(settings, "chat/completions", body, Json);
+        using var response = await client.SendAsync(request, cancellationToken);
+        // Never log prompts, replies or provider messages: they can contain health information. Codes and sizes only.
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning("Health assistant model {Model} rejected with {Status} (codes {Codes}) in {ElapsedMs} ms",
+                model, (int)response.StatusCode, await CloudflareWorkersAi.ErrorCodesAsync(response, cancellationToken), watch.ElapsedMilliseconds);
+            throw CloudflareWorkersAi.Failure(response.StatusCode);
+        }
+        var payload = await response.Content.ReadFromJsonAsync<ChatResponse>(Json, cancellationToken);
+        var choice = payload?.Choices?.FirstOrDefault();
+        var content = Text(choice?.Message?.Content);
+        logger.LogInformation("Health assistant model {Model} answered in {ElapsedMs} ms: finish {Finish}, content {ContentLength} chars, reasoning {ReasoningLength} chars",
+            model, watch.ElapsedMilliseconds, choice?.FinishReason ?? "none", content.Length, Text(choice?.Message?.ReasoningContent).Length);
+        return Parse(content);
+    }
+
+    /// <summary>Message content may be a string, a JSON object (JSON mode) or an array of text parts depending on the model.</summary>
+    static string Text(JsonElement? element) => element switch
+    {
+        null => "",
+        { ValueKind: JsonValueKind.String } e => e.GetString() ?? "",
+        { ValueKind: JsonValueKind.Object } e when e.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String => text.GetString() ?? "",
+        { ValueKind: JsonValueKind.Object } e => e.GetRawText(),
+        { ValueKind: JsonValueKind.Array } e => string.Concat(e.EnumerateArray().Select(part => Text(part))),
+        _ => ""
+    };
 
     /// <summary>
     /// Prefers the requested JSON. A plain-text answer is still usable because urgency floors, output filtering and the
@@ -94,11 +166,12 @@ public sealed class CloudflareHealthAssistant(HttpClient client, HealthAssistant
     static string StripCodeFence(string content) => content.Replace("```json", "").Replace("```", "");
 
     sealed record ChatResponse(ChatChoice[]? Choices);
-    sealed record ChatChoice(ChatMessage? Message);
-    sealed record ChatMessage(string? Role, string? Content);
+    sealed record ChatChoice(ChatMessage? Message, [property: JsonPropertyName("finish_reason")] string? FinishReason);
+    sealed record ChatMessage(string? Role, JsonElement? Content, [property: JsonPropertyName("reasoning_content")] JsonElement? ReasoningContent);
 }
 
-public sealed class CloudflareTextEmbedder(HttpClient client, IOptions<HealthAssistantOptions> options) : ITextEmbedder
+public sealed class CloudflareTextEmbedder(HttpClient client, IOptions<HealthAssistantOptions> options,
+    ILogger<CloudflareTextEmbedder> logger) : ITextEmbedder
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -117,7 +190,12 @@ public sealed class CloudflareTextEmbedder(HttpClient client, IOptions<HealthAss
         timeout.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
         using var request = CloudflareWorkersAi.Request(settings, "embeddings", new { model = settings.EmbeddingModel, input }, Json);
         using var response = await client.SendAsync(request, timeout.Token);
-        if (!response.IsSuccessStatusCode) throw CloudflareWorkersAi.Failure(response.StatusCode);
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning("Embedding provider rejected the call with {Status} (codes {Codes})",
+                (int)response.StatusCode, await CloudflareWorkersAi.ErrorCodesAsync(response, timeout.Token));
+            throw CloudflareWorkersAi.Failure(response.StatusCode);
+        }
         var payload = await response.Content.ReadFromJsonAsync<EmbeddingResponse>(Json, timeout.Token);
         var vectors = (payload?.Data ?? []).OrderBy(d => d.Index).Select(d => d.Embedding ?? []).ToArray();
         if (vectors.Length != input.Length) throw new JsonException("Embedding count does not match input count.");

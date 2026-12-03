@@ -110,18 +110,24 @@ public sealed class HealthKnowledgeIndex(HealthKnowledgeOptions options)
 public sealed class HealthKnowledgeRetriever(ITextEmbedder embedder, HealthKnowledgeIndex index, IBboneDb database,
     ILogger<HealthKnowledgeRetriever> logger) : IHealthKnowledge
 {
+    // Retrieval is optional context: it must never push the whole reply past the web client's 60 s timeout.
+    // Batches embedded before the budget runs out are kept, so a slow first build finishes over later requests.
+    static readonly TimeSpan RetrievalBudget = TimeSpan.FromSeconds(10);
+
     public async Task<IReadOnlyList<KnowledgeHit>> SearchAsync(string query, CancellationToken cancellationToken)
     {
         if (!embedder.Available) return [];
         try
         {
-            await index.EnsureFreshAsync(embedder, LoadAsync, cancellationToken);
-            return await index.SearchAsync(embedder, query, cancellationToken);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            budget.CancelAfter(RetrievalBudget);
+            await index.EnsureFreshAsync(embedder, LoadAsync, budget.Token);
+            return await index.SearchAsync(embedder, query, budget.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The chat still answers from its fixed rules; it just has no references this time.
-            logger.LogWarning("Health knowledge retrieval failed: {Error}", ex.GetType().Name);
+            logger.LogWarning("Health knowledge retrieval skipped ({Chunks} chunks indexed): {Error}", index.Count, ex.GetType().Name);
             return [];
         }
     }
