@@ -12,8 +12,12 @@ namespace Bbone.Infrastructure.Integrations;
 
 public sealed class HealthAssistantOptions
 {
-    /// <summary>Disabled or Ollama.</summary>
+    /// <summary>Disabled, Ollama (self-hosted) or Cloudflare (Workers AI).</summary>
     public string Provider { get; set; } = "Disabled";
+    /// <summary>Cloudflare account id; Cloudflare provider only.</summary>
+    public string AccountId { get; set; } = "";
+    /// <summary>Cloudflare API token with Workers AI permission. Set via environment/secret store, never in appsettings.</summary>
+    public string ApiToken { get; set; } = "";
     public string BaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "qwen3:4b";
     /// <summary>First call loads the model into memory (tens of seconds on a laptop). Keep below the web client's 60 s timeout.</summary>
@@ -26,9 +30,9 @@ public sealed class HealthAssistantOptions
     public int MaxConcurrency { get; set; } = 2;
     /// <summary>Ollama embedding model for retrieval; empty disables references (chat still works).</summary>
     public string EmbeddingModel { get; set; } = "embeddinggemma";
-    /// <summary>embeddinggemma expects task prefixes; other models may want these emptied.</summary>
-    public string QueryPrefix { get; set; } = "task: search result | query: ";
-    public string DocumentPrefix { get; set; } = "title: {title} | text: ";
+    /// <summary>Model-specific task prefixes (embeddinggemma wants them; bge-m3 does not). Empty by default.</summary>
+    public string QueryPrefix { get; set; } = "";
+    public string DocumentPrefix { get; set; } = "";
     public bool WarmUpOnStart { get; set; } = true;
 }
 
@@ -61,6 +65,8 @@ public sealed class OllamaHealthAssistant(HttpClient client, HealthAssistantGate
     };
 
     public bool Available => true;
+
+    public string DataNotice => "Nội dung được xử lý trên máy chủ AI do Bbone tự vận hành và không được lưu lại.";
 
     public async Task WarmUpAsync(CancellationToken cancellationToken)
     {
@@ -184,6 +190,8 @@ public sealed class HealthAssistantWarmup(IServiceScopeFactory scopes, IOptions<
 public sealed class DisabledHealthAssistant : IHealthAssistant
 {
     public bool Available => false;
+
+    public string DataNotice => "";
 
     public Task WarmUpAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 

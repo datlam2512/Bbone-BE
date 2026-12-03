@@ -13,6 +13,9 @@ public interface IHealthAssistant
 {
     bool Available { get; }
 
+    /// <summary>Shown in the consent step: where the conversation is processed. Must stay truthful per provider.</summary>
+    string DataNotice { get; }
+
     Task<AssistantDraft> ReplyAsync(AssistantPrompt prompt, CancellationToken cancellationToken);
 
     /// <summary>Loads the model into memory so the first real question is not slowed by a cold start.</summary>

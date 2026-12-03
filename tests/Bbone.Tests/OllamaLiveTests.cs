@@ -18,7 +18,11 @@ public sealed class OllamaLiveTests(ITestOutputHelper output)
     public async Task Local_model_replies_within_guard_rails(string question)
     {
         if (string.IsNullOrWhiteSpace(BaseUrl)) return;
-        var options = Options.Create(new HealthAssistantOptions { Provider = "Ollama", BaseUrl = BaseUrl });
+        var options = Options.Create(new HealthAssistantOptions
+        {
+            Provider = "Ollama", BaseUrl = BaseUrl,
+            QueryPrefix = "task: search result | query: ", DocumentPrefix = "title: {title} | text: "
+        });
         using var gate = new HealthAssistantGate(options);
         using var http = new HttpClient { BaseAddress = new Uri(BaseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(3) };
         var model = new OllamaHealthAssistant(http, gate, options, NullLogger<OllamaHealthAssistant>.Instance);

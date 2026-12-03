@@ -15,7 +15,7 @@ public static class ScreeningEndpoints
             service.HistoryAsync(Pagination(page, size), cancellationToken)).RequireAuthorization();
 
         // AI chat on top of the questionnaire. Anonymous like /assess; nothing is stored.
-        api.MapGet("/screening/assistant/status", (HealthAssistantService service) => new { available = service.Available, disclaimer = HealthAssistantService.Disclaimer })
+        api.MapGet("/screening/assistant/status", (HealthAssistantService service) => new { available = service.Available, disclaimer = HealthAssistantService.Disclaimer, dataNotice = service.DataNotice })
             .WithTags("Symptom assistant");
         api.MapPost("/screening/assistant/messages", (HealthAssistantInput request, HealthAssistantService service, CancellationToken cancellationToken) =>
             service.ReplyAsync(request, cancellationToken))

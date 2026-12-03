@@ -91,6 +91,33 @@ public static class IntegrationRegistration
             if (!builder.Environment.IsEnvironment("Testing"))
                 builder.Services.AddHostedService<HealthAssistantWarmup>();
         }
+        else if (settings.Provider == "Cloudflare")
+        {
+            // Ollama model names are meaningless on Workers AI: fall back to models confirmed on the free plan.
+            static void CloudflareDefaults(HealthAssistantOptions o)
+            {
+                if (string.IsNullOrWhiteSpace(o.Model) || !o.Model.StartsWith('@')) o.Model = "@cf/google/gemma-4-26b-a4b-it";
+                if (string.IsNullOrWhiteSpace(o.EmbeddingModel) || !o.EmbeddingModel.StartsWith('@')) o.EmbeddingModel = "@cf/baai/bge-m3";
+            }
+            CloudflareDefaults(settings);
+            builder.Services.PostConfigure<HealthAssistantOptions>(CloudflareDefaults);
+            if (string.IsNullOrWhiteSpace(settings.AccountId) || string.IsNullOrWhiteSpace(settings.ApiToken)
+                || settings.ApiToken.Any(char.IsWhiteSpace) || string.IsNullOrWhiteSpace(settings.Model))
+                throw new InvalidOperationException("HealthAssistant:Provider=Cloudflare requires HealthAssistant:AccountId, ApiToken and Model.");
+            void Configure(HttpClient client)
+            {
+                client.BaseAddress = new Uri(CloudflareWorkersAi.Host);
+                client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds + 10);
+            }
+            builder.Services.AddSingleton<HealthAssistantGate>();
+            builder.Services.AddHttpClient<IHealthAssistant, CloudflareHealthAssistant>(Configure)
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            builder.Services.AddHttpClient<ITextEmbedder, CloudflareTextEmbedder>(Configure)
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            // No model to load, but building the vector index at startup still saves the first user a wait.
+            if (!builder.Environment.IsEnvironment("Testing"))
+                builder.Services.AddHostedService<HealthAssistantWarmup>();
+        }
         else if (settings.Provider == "Disabled")
         {
             builder.Services.AddSingleton<IHealthAssistant, DisabledHealthAssistant>();

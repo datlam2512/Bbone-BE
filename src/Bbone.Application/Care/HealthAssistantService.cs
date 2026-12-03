@@ -32,6 +32,8 @@ public sealed class HealthAssistantService(IHealthAssistant assistant, IHealthKn
 
     public bool Available => assistant.Available;
 
+    public string DataNotice => assistant.DataNotice;
+
     public async Task<HealthAssistantReply> ReplyAsync(HealthAssistantInput request, CancellationToken cancellationToken)
     {
         Guard.Against(!request.Consent, "CONSENT_REQUIRED", "Cần đồng ý xử lý nội dung trò chuyện.", 403);

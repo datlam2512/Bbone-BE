@@ -15,6 +15,7 @@ public sealed class HealthAssistantTests
         public int Calls { get; private set; }
         public AssistantPrompt? LastPrompt { get; private set; }
         public bool Available => available;
+        public string DataNotice => "test";
         public Task<AssistantDraft> ReplyAsync(AssistantPrompt prompt, CancellationToken cancellationToken)
         {
             Calls++;
